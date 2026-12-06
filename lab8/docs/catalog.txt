@@ -1,0 +1,248 @@
+                                     Table "hotel_lab8.booking_services"
+    Column    |  Type   | Collation | Nullable | Default | Storage | Compression | Stats target | Description 
+--------------+---------+-----------+----------+---------+---------+-------------+--------------+-------------
+ booking_id   | integer |           | not null |         | plain   |             |              | 
+ service_id   | integer |           | not null |         | plain   |             |              | 
+ requested_by | integer |           |          |         | plain   |             |              | 
+Indexes:
+    "booking_services_pkey" PRIMARY KEY, btree (booking_id, service_id)
+    "orders_requester" btree (requested_by)
+Foreign-key constraints:
+    "booking_services_booking_id_fkey" FOREIGN KEY (booking_id) REFERENCES hotel_lab8.bookings(id) ON DELETE CASCADE
+    "booking_services_requested_by_fkey" FOREIGN KEY (requested_by) REFERENCES hotel_lab8.guests(id) ON DELETE SET NULL
+    "booking_services_service_id_fkey" FOREIGN KEY (service_id) REFERENCES hotel_lab8.services(id) ON DELETE RESTRICT
+Not-null constraints:
+    "booking_services_booking_id_not_null" NOT NULL "booking_id"
+    "booking_services_service_id_not_null" NOT NULL "service_id"
+Access method: heap
+
+             Index "hotel_lab8.booking_services_pkey"
+   Column   |  Type   | Key? | Definition | Storage | Stats target 
+------------+---------+------+------------+---------+--------------
+ booking_id | integer | yes  | booking_id | plain   | 
+ service_id | integer | yes  | service_id | plain   | 
+primary key, btree, for table "hotel_lab8.booking_services"
+
+                                                          Table "hotel_lab8.bookings"
+  Column   |         Type          | Collation | Nullable |           Default            | Storage  | Compression | Stats target | Description 
+-----------+-----------------------+-----------+----------+------------------------------+----------+-------------+--------------+-------------
+ id        | integer               |           | not null | generated always as identity | plain    |             |              | 
+ room_id   | integer               |           | not null |                              | plain    |             |              | 
+ guest_id  | integer               |           | not null |                              | plain    |             |              | 
+ check_in  | date                  |           | not null |                              | plain    |             |              | 
+ check_out | date                  |           | not null |                              | plain    |             |              | 
+ status    | character varying(12) |           | not null | 'new'::character varying     | extended |             |              | 
+Indexes:
+    "bookings_pkey" PRIMARY KEY, btree (id)
+    "bookings_active_date" btree (check_in, id) WHERE status::text = 'in_progress'::text
+    "bookings_guest" btree (guest_id)
+    "bookings_room" btree (room_id)
+    "bookings_status_date" btree (status, check_in, id)
+Check constraints:
+    "bookings_check" CHECK (check_in < check_out)
+    "bookings_status_check" CHECK (status::text = ANY (ARRAY['new'::character varying, 'in_progress'::character varying, 'done'::character varying]::text[]))
+Foreign-key constraints:
+    "bookings_guest_id_fkey" FOREIGN KEY (guest_id) REFERENCES hotel_lab8.guests(id) ON DELETE RESTRICT
+    "bookings_room_id_fkey" FOREIGN KEY (room_id) REFERENCES hotel_lab8.rooms(id) ON DELETE RESTRICT
+Referenced by:
+    TABLE "hotel_lab8.booking_services" CONSTRAINT "booking_services_booking_id_fkey" FOREIGN KEY (booking_id) REFERENCES hotel_lab8.bookings(id) ON DELETE CASCADE
+Not-null constraints:
+    "bookings_id_not_null" NOT NULL "id"
+    "bookings_room_id_not_null" NOT NULL "room_id"
+    "bookings_guest_id_not_null" NOT NULL "guest_id"
+    "bookings_check_in_not_null" NOT NULL "check_in"
+    "bookings_check_out_not_null" NOT NULL "check_out"
+    "bookings_status_not_null" NOT NULL "status"
+Access method: heap
+
+             Index "hotel_lab8.bookings_active_date"
+  Column  |  Type   | Key? | Definition | Storage | Stats target 
+----------+---------+------+------------+---------+--------------
+ check_in | date    | yes  | check_in   | plain   | 
+ id       | integer | yes  | id         | plain   | 
+btree, for table "hotel_lab8.bookings", predicate (status::text = 'in_progress'::text)
+
+                Index "hotel_lab8.bookings_guest"
+  Column  |  Type   | Key? | Definition | Storage | Stats target 
+----------+---------+------+------------+---------+--------------
+ guest_id | integer | yes  | guest_id   | plain   | 
+btree, for table "hotel_lab8.bookings"
+
+                Sequence "hotel_lab8.bookings_id_seq"
+  Type   | Start | Minimum |  Maximum   | Increment | Cycles? | Cache 
+---------+-------+---------+------------+-----------+---------+-------
+ integer |     1 |       1 | 2147483647 |         1 | no      |     1
+Sequence for identity column: hotel_lab8.bookings.id
+
+               Index "hotel_lab8.bookings_pkey"
+ Column |  Type   | Key? | Definition | Storage | Stats target 
+--------+---------+------+------------+---------+--------------
+ id     | integer | yes  | id         | plain   | 
+primary key, btree, for table "hotel_lab8.bookings"
+
+                Index "hotel_lab8.bookings_room"
+ Column  |  Type   | Key? | Definition | Storage | Stats target 
+---------+---------+------+------------+---------+--------------
+ room_id | integer | yes  | room_id    | plain   | 
+btree, for table "hotel_lab8.bookings"
+
+                    Index "hotel_lab8.bookings_status_date"
+  Column  |         Type          | Key? | Definition | Storage  | Stats target 
+----------+-----------------------+------+------------+----------+--------------
+ status   | character varying(12) | yes  | status     | extended | 
+ check_in | date                  | yes  | check_in   | plain    | 
+ id       | integer               | yes  | id         | plain    | 
+btree, for table "hotel_lab8.bookings"
+
+                                            Table "hotel_lab8.guest_profiles"
+  Column  |          Type          | Collation | Nullable | Default | Storage  | Compression | Stats target | Description 
+----------+------------------------+-----------+----------+---------+----------+-------------+--------------+-------------
+ guest_id | integer                |           | not null |         | plain    |             |              | 
+ phone    | character varying(30)  |           |          |         | extended |             |              | 
+ email    | character varying(254) |           |          |         | extended |             |              | 
+Indexes:
+    "guest_profiles_pkey" PRIMARY KEY, btree (guest_id)
+    "guest_profiles_email_key" UNIQUE CONSTRAINT, btree (email)
+Foreign-key constraints:
+    "guest_profiles_guest_id_fkey" FOREIGN KEY (guest_id) REFERENCES hotel_lab8.guests(id) ON DELETE CASCADE
+Not-null constraints:
+    "guest_profiles_guest_id_not_null" NOT NULL "guest_id"
+Access method: heap
+
+                  Index "hotel_lab8.guest_profiles_email_key"
+ Column |          Type          | Key? | Definition | Storage  | Stats target 
+--------+------------------------+------+------------+----------+--------------
+ email  | character varying(254) | yes  | email      | extended | 
+unique, btree, for table "hotel_lab8.guest_profiles"
+
+             Index "hotel_lab8.guest_profiles_pkey"
+  Column  |  Type   | Key? | Definition | Storage | Stats target 
+----------+---------+------+------------+---------+--------------
+ guest_id | integer | yes  | guest_id   | plain   | 
+primary key, btree, for table "hotel_lab8.guest_profiles"
+
+                                                          Table "hotel_lab8.guests"
+ Column |          Type          | Collation | Nullable |           Default            | Storage  | Compression | Stats target | Description 
+--------+------------------------+-----------+----------+------------------------------+----------+-------------+--------------+-------------
+ id     | integer                |           | not null | generated always as identity | plain    |             |              | 
+ name   | character varying(120) |           | not null |                              | extended |             |              | 
+Indexes:
+    "guests_pkey" PRIMARY KEY, btree (id)
+Check constraints:
+    "guests_name_check" CHECK (length(TRIM(BOTH FROM name)) >= 3)
+Referenced by:
+    TABLE "hotel_lab8.booking_services" CONSTRAINT "booking_services_requested_by_fkey" FOREIGN KEY (requested_by) REFERENCES hotel_lab8.guests(id) ON DELETE SET NULL
+    TABLE "hotel_lab8.bookings" CONSTRAINT "bookings_guest_id_fkey" FOREIGN KEY (guest_id) REFERENCES hotel_lab8.guests(id) ON DELETE RESTRICT
+    TABLE "hotel_lab8.guest_profiles" CONSTRAINT "guest_profiles_guest_id_fkey" FOREIGN KEY (guest_id) REFERENCES hotel_lab8.guests(id) ON DELETE CASCADE
+Not-null constraints:
+    "guests_id_not_null" NOT NULL "id"
+    "guests_name_not_null" NOT NULL "name"
+Access method: heap
+
+                 Sequence "hotel_lab8.guests_id_seq"
+  Type   | Start | Minimum |  Maximum   | Increment | Cycles? | Cache 
+---------+-------+---------+------------+-----------+---------+-------
+ integer |     1 |       1 | 2147483647 |         1 | no      |     1
+Sequence for identity column: hotel_lab8.guests.id
+
+                Index "hotel_lab8.guests_pkey"
+ Column |  Type   | Key? | Definition | Storage | Stats target 
+--------+---------+------+------------+---------+--------------
+ id     | integer | yes  | id         | plain   | 
+primary key, btree, for table "hotel_lab8.guests"
+
+                  Index "hotel_lab8.orders_requester"
+    Column    |  Type   | Key? |  Definition  | Storage | Stats target 
+--------------+---------+------+--------------+---------+--------------
+ requested_by | integer | yes  | requested_by | plain   | 
+btree, for table "hotel_lab8.booking_services"
+
+                                  View "hotel_lab8.room_demand"
+    Column     |          Type          | Collation | Nullable | Default | Storage  | Description 
+---------------+------------------------+-----------+----------+---------+----------+-------------
+ id            | integer                |           |          |         | plain    | 
+ title         | character varying(120) |           |          |         | extended | 
+ booking_count | bigint                 |           |          |         | plain    | 
+View definition:
+ SELECT r.id,
+    r.title,
+    count(b.id) AS booking_count
+   FROM hotel_lab8.rooms r
+     LEFT JOIN hotel_lab8.bookings b ON r.id = b.room_id
+  GROUP BY r.id;
+
+                                                             Table "hotel_lab8.rooms"
+    Column    |          Type          | Collation | Nullable |           Default            | Storage  | Compression | Stats target | Description 
+--------------+------------------------+-----------+----------+------------------------------+----------+-------------+--------------+-------------
+ id           | integer                |           | not null | generated always as identity | plain    |             |              | 
+ title        | character varying(120) |           | not null |                              | extended |             |              | 
+ description  | text                   |           |          |                              | extended |             |              | 
+ nightly_rate | numeric(10,2)          |           | not null |                              | main     |             |              | 
+Indexes:
+    "rooms_pkey" PRIMARY KEY, btree (id)
+    "rooms_title_trgm" gin (title gin_trgm_ops)
+Check constraints:
+    "rooms_nightly_rate_check" CHECK (nightly_rate > 0::numeric)
+Referenced by:
+    TABLE "hotel_lab8.bookings" CONSTRAINT "bookings_room_id_fkey" FOREIGN KEY (room_id) REFERENCES hotel_lab8.rooms(id) ON DELETE RESTRICT
+Not-null constraints:
+    "rooms_id_not_null" NOT NULL "id"
+    "rooms_title_not_null" NOT NULL "title"
+    "rooms_nightly_rate_not_null" NOT NULL "nightly_rate"
+Access method: heap
+
+                  Sequence "hotel_lab8.rooms_id_seq"
+  Type   | Start | Minimum |  Maximum   | Increment | Cycles? | Cache 
+---------+-------+---------+------------+-----------+---------+-------
+ integer |     1 |       1 | 2147483647 |         1 | no      |     1
+Sequence for identity column: hotel_lab8.rooms.id
+
+                 Index "hotel_lab8.rooms_pkey"
+ Column |  Type   | Key? | Definition | Storage | Stats target 
+--------+---------+------+------------+---------+--------------
+ id     | integer | yes  | id         | plain   | 
+primary key, btree, for table "hotel_lab8.rooms"
+
+              Index "hotel_lab8.rooms_title_trgm"
+ Column |  Type   | Key? | Definition | Storage | Stats target 
+--------+---------+------+------------+---------+--------------
+ title  | integer | yes  | title      | plain   | 
+gin, for table "hotel_lab8.rooms"
+
+                                                         Table "hotel_lab8.services"
+ Column |          Type          | Collation | Nullable |           Default            | Storage  | Compression | Stats target | Description 
+--------+------------------------+-----------+----------+------------------------------+----------+-------------+--------------+-------------
+ id     | integer                |           | not null | generated always as identity | plain    |             |              | 
+ title  | character varying(100) |           | not null |                              | extended |             |              | 
+ price  | numeric(10,2)          |           | not null |                              | main     |             |              | 
+Indexes:
+    "services_pkey" PRIMARY KEY, btree (id)
+    "services_title_key" UNIQUE CONSTRAINT, btree (title)
+Check constraints:
+    "services_price_check" CHECK (price > 0::numeric)
+Referenced by:
+    TABLE "hotel_lab8.booking_services" CONSTRAINT "booking_services_service_id_fkey" FOREIGN KEY (service_id) REFERENCES hotel_lab8.services(id) ON DELETE RESTRICT
+Not-null constraints:
+    "services_id_not_null" NOT NULL "id"
+    "services_title_not_null" NOT NULL "title"
+    "services_price_not_null" NOT NULL "price"
+Access method: heap
+
+                Sequence "hotel_lab8.services_id_seq"
+  Type   | Start | Minimum |  Maximum   | Increment | Cycles? | Cache 
+---------+-------+---------+------------+-----------+---------+-------
+ integer |     1 |       1 | 2147483647 |         1 | no      |     1
+Sequence for identity column: hotel_lab8.services.id
+
+               Index "hotel_lab8.services_pkey"
+ Column |  Type   | Key? | Definition | Storage | Stats target 
+--------+---------+------+------------+---------+--------------
+ id     | integer | yes  | id         | plain   | 
+primary key, btree, for table "hotel_lab8.services"
+
+                     Index "hotel_lab8.services_title_key"
+ Column |          Type          | Key? | Definition | Storage  | Stats target 
+--------+------------------------+------+------------+----------+--------------
+ title  | character varying(100) | yes  | title      | extended | 
+unique, btree, for table "hotel_lab8.services"
+

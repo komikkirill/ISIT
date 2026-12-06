@@ -1,0 +1,650 @@
+-- =====================================================================
+
+-- Лабораторная работа №8. Анализ и оптимизация SQL-запросов
+
+-- Запуск в psql:  \i /sql/06_optimization.sql   (после 05_test_data.sql)
+
+--
+
+-- Для каждого частого запроса:
+
+--   1) EXPLAIN ANALYZE без индекса  — смотрим план и время;
+
+--   2) создаём индекс;
+
+--   3) EXPLAIN ANALYZE с индексом   — сравниваем.
+
+-- EXPLAIN ANALYZE действительно выполняет запрос и показывает фактическое время.
+
+-- Время зависит от компьютера: важно не само число, а во сколько раз оно изменилось.
+
+-- =====================================================================
+
+
+
+-- Начинаем «с чистого листа»: удаляем индексы, если скрипт уже запускали.
+
+DROP INDEX IF EXISTS idx_tasks_project_id, idx_tasks_assignee_status,
+
+                     idx_tasks_status_due_date, idx_comments_task_id;
+
+psql:C:/Users/lugar/Documents/ChatGPT/ISIT/ISIT-lab8/lab8/example/sql/06_optimization.sql:15: NOTICE:  index "idx_tasks_project_id" does not exist, skipping
+psql:C:/Users/lugar/Documents/ChatGPT/ISIT/ISIT-lab8/lab8/example/sql/06_optimization.sql:15: NOTICE:  index "idx_tasks_assignee_status" does not exist, skipping
+psql:C:/Users/lugar/Documents/ChatGPT/ISIT/ISIT-lab8/lab8/example/sql/06_optimization.sql:15: NOTICE:  index "idx_tasks_status_due_date" does not exist, skipping
+psql:C:/Users/lugar/Documents/ChatGPT/ISIT/ISIT-lab8/lab8/example/sql/06_optimization.sql:15: NOTICE:  index "idx_comments_task_id" does not exist, skipping
+DROP INDEX
+ANALYZE tasks;
+
+ANALYZE
+ANALYZE comments;
+
+ANALYZE
+
+
+\echo '=================================================================='
+
+==================================================================
+\echo 'Индексы, которые есть до оптимизации (только первичные ключи и UNIQUE)'
+
+Индексы, которые есть до оптимизации (только первичные ключи и UNIQUE)
+\echo '=================================================================='
+
+==================================================================
+SELECT tablename, indexname FROM pg_indexes
+
+WHERE tablename IN ('tasks', 'comments') ORDER BY tablename, indexname;
+
+ tablename |   indexname   
+-----------+---------------
+ comments  | comments_pkey
+ tasks     | tasks_pkey
+(2 rows)
+
+
+
+
+
+\echo '=================================================================='
+
+==================================================================
+\echo 'Запрос 1. Задачи проекта (GET /api/projects/{id}/tasks)'
+
+Запрос 1. Задачи проекта (GET /api/projects/{id}/tasks)
+\echo '=================================================================='
+
+==================================================================
+\echo '--- до: индекса по project_id нет ---'
+
+--- до: индекса по project_id нет ---
+EXPLAIN ANALYZE
+
+SELECT id, title, status, due_date FROM tasks WHERE project_id = 500 ORDER BY id;
+
+                                                          QUERY PLAN                                                           
+-------------------------------------------------------------------------------------------------------------------------------
+ Gather Merge  (cost=10244.19..10301.96 rows=496 width=53) (actual time=22.841..25.877 rows=492.00 loops=1)
+   Workers Planned: 2
+   Workers Launched: 2
+   Buffers: shared hit=6706
+   ->  Sort  (cost=9244.17..9244.68 rows=207 width=53) (actual time=8.846..8.853 rows=164.00 loops=3)
+         Sort Key: id
+         Sort Method: quicksort  Memory: 56kB
+         Buffers: shared hit=6706
+         Worker 0:  Sort Method: quicksort  Memory: 26kB
+         Worker 1:  Sort Method: quicksort  Memory: 27kB
+         ->  Parallel Seq Scan on tasks  (cost=0.00..9236.20 rows=207 width=53) (actual time=0.031..8.764 rows=164.00 loops=3)
+               Filter: (project_id = 500)
+               Rows Removed by Filter: 166505
+               Buffers: shared hit=6632
+ Planning:
+   Buffers: shared hit=31
+ Planning Time: 0.092 ms
+ Execution Time: 25.908 ms
+(18 rows)
+
+
+
+-- PostgreSQL НЕ создаёт индекс для внешнего ключа автоматически (только для PRIMARY KEY и UNIQUE)
+
+CREATE INDEX idx_tasks_project_id ON tasks (project_id);
+
+CREATE INDEX
+
+
+\echo '--- после: CREATE INDEX idx_tasks_project_id ON tasks (project_id) ---'
+
+--- после: CREATE INDEX idx_tasks_project_id ON tasks (project_id) ---
+EXPLAIN ANALYZE
+
+SELECT id, title, status, due_date FROM tasks WHERE project_id = 500 ORDER BY id;
+
+                                                                QUERY PLAN                                                                
+------------------------------------------------------------------------------------------------------------------------------------------
+ Sort  (cost=1566.48..1567.72 rows=496 width=53) (actual time=0.599..0.613 rows=492.00 loops=1)
+   Sort Key: id
+   Sort Method: quicksort  Memory: 60kB
+   Buffers: shared hit=472 read=3
+   ->  Bitmap Heap Scan on tasks  (cost=8.27..1544.28 rows=496 width=53) (actual time=0.117..0.540 rows=492.00 loops=1)
+         Recheck Cond: (project_id = 500)
+         Heap Blocks: exact=472
+         Buffers: shared hit=472 read=3
+         ->  Bitmap Index Scan on idx_tasks_project_id  (cost=0.00..8.14 rows=496 width=0) (actual time=0.074..0.074 rows=492.00 loops=1)
+               Index Cond: (project_id = 500)
+               Index Searches: 1
+               Buffers: shared read=3
+ Planning:
+   Buffers: shared hit=15 read=1
+ Planning Time: 1.057 ms
+ Execution Time: 0.641 ms
+(16 rows)
+
+
+
+
+
+\echo '=================================================================='
+
+==================================================================
+\echo 'Запрос 2. «Мои задачи в работе» (GET /api/tasks?assignee_id=42&status=in_progress)'
+
+Запрос 2. «Мои задачи в работе» (GET /api/tasks?assignee_id=42&status=in_progress)
+\echo '=================================================================='
+
+==================================================================
+\echo '--- до ---'
+
+--- до ---
+EXPLAIN ANALYZE
+
+SELECT id, title, priority, due_date FROM tasks
+
+WHERE assignee_id = 42 AND status = 'in_progress'
+
+ORDER BY due_date;
+
+                                                          QUERY PLAN                                                           
+-------------------------------------------------------------------------------------------------------------------------------
+ Gather Merge  (cost=10766.09..10830.38 rows=552 width=52) (actual time=134.179..136.830 rows=573.00 loops=1)
+   Workers Planned: 2
+   Workers Launched: 2
+   Buffers: shared hit=6708
+   ->  Sort  (cost=9766.07..9766.64 rows=230 width=52) (actual time=9.682..9.694 rows=191.00 loops=3)
+         Sort Key: due_date
+         Sort Method: quicksort  Memory: 60kB
+         Buffers: shared hit=6708
+         Worker 0:  Sort Method: quicksort  Memory: 25kB
+         Worker 1:  Sort Method: quicksort  Memory: 30kB
+         ->  Parallel Seq Scan on tasks  (cost=0.00..9757.04 rows=230 width=52) (actual time=0.096..9.589 rows=191.00 loops=3)
+               Filter: ((assignee_id = 42) AND ((status)::text = 'in_progress'::text))
+               Rows Removed by Filter: 166478
+               Buffers: shared hit=6632
+ Planning:
+   Buffers: shared hit=26
+ Planning Time: 0.076 ms
+ Execution Time: 136.860 ms
+(18 rows)
+
+
+
+-- составной индекс: сначала столбец с самым точным условием (исполнитель), затем статус
+
+CREATE INDEX idx_tasks_assignee_status ON tasks (assignee_id, status);
+
+CREATE INDEX
+
+
+\echo '--- после: CREATE INDEX idx_tasks_assignee_status ON tasks (assignee_id, status) ---'
+
+--- после: CREATE INDEX idx_tasks_assignee_status ON tasks (assignee_id, status) ---
+EXPLAIN ANALYZE
+
+SELECT id, title, priority, due_date FROM tasks
+
+WHERE assignee_id = 42 AND status = 'in_progress'
+
+ORDER BY due_date;
+
+                                                                  QUERY PLAN                                                                   
+-----------------------------------------------------------------------------------------------------------------------------------------------
+ Sort  (cost=1714.02..1715.40 rows=552 width=52) (actual time=0.743..0.763 rows=573.00 loops=1)
+   Sort Key: due_date
+   Sort Method: quicksort  Memory: 65kB
+   Buffers: shared hit=544 read=4
+   ->  Bitmap Heap Scan on tasks  (cost=10.08..1688.88 rows=552 width=52) (actual time=0.153..0.633 rows=573.00 loops=1)
+         Recheck Cond: ((assignee_id = 42) AND ((status)::text = 'in_progress'::text))
+         Heap Blocks: exact=544
+         Buffers: shared hit=544 read=4
+         ->  Bitmap Index Scan on idx_tasks_assignee_status  (cost=0.00..9.94 rows=552 width=0) (actual time=0.105..0.105 rows=573.00 loops=1)
+               Index Cond: ((assignee_id = 42) AND ((status)::text = 'in_progress'::text))
+               Index Searches: 1
+               Buffers: shared read=4
+ Planning:
+   Buffers: shared hit=18 read=1
+ Planning Time: 1.100 ms
+ Execution Time: 0.792 ms
+(16 rows)
+
+
+
+
+
+\echo '=================================================================='
+
+==================================================================
+\echo 'Запрос 3. Первая страница новых задач по сроку (GET /api/tasks?status=new&sort=due_date&limit=20)'
+
+Запрос 3. Первая страница новых задач по сроку (GET /api/tasks?status=new&sort=due_date&limit=20)
+\echo '=================================================================='
+
+==================================================================
+\echo '--- до ---'
+
+--- до ---
+EXPLAIN ANALYZE
+
+SELECT id, title, due_date FROM tasks
+
+WHERE status = 'new'
+
+ORDER BY due_date
+
+LIMIT 20;
+
+                                                                            QUERY PLAN                                                                            
+------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Limit  (cost=10045.75..10048.08 rows=20 width=47) (actual time=132.015..134.729 rows=20.00 loops=1)
+   Buffers: shared hit=7060 read=241
+   ->  Gather Merge  (cost=10045.75..18909.08 rows=76102 width=47) (actual time=132.013..134.725 rows=20.00 loops=1)
+         Workers Planned: 2
+         Workers Launched: 2
+         Buffers: shared hit=7060 read=241
+         ->  Sort  (cost=9045.73..9125.00 rows=31709 width=47) (actual time=13.966..13.968 rows=6.67 loops=3)
+               Sort Key: due_date
+               Sort Method: top-N heapsort  Memory: 27kB
+               Buffers: shared hit=7060 read=241
+               Worker 0:  Sort Method: quicksort  Memory: 25kB
+               Worker 1:  Sort Method: quicksort  Memory: 25kB
+               ->  Parallel Bitmap Heap Scan on tasks  (cost=1173.60..8201.96 rows=31709 width=47) (actual time=2.598..10.770 rows=25004.67 loops=3)
+                     Recheck Cond: ((status)::text = 'new'::text)
+                     Heap Blocks: exact=6632
+                     Buffers: shared hit=7044 read=241
+                     ->  Bitmap Index Scan on idx_tasks_assignee_status  (cost=0.00..1154.58 rows=76101 width=0) (actual time=6.167..6.167 rows=75014.00 loops=1)
+                           Index Cond: ((status)::text = 'new'::text)
+                           Index Searches: 185
+                           Buffers: shared hit=372 read=241
+ Planning Time: 0.054 ms
+ Execution Time: 134.750 ms
+(22 rows)
+
+
+
+-- индекс хранит строки уже отсортированными по (status, due_date):
+
+-- базе достаточно прочитать первые 20 записей, сортировка не нужна
+
+CREATE INDEX idx_tasks_status_due_date ON tasks (status, due_date);
+
+CREATE INDEX
+
+
+\echo '--- после: CREATE INDEX idx_tasks_status_due_date ON tasks (status, due_date) ---'
+
+--- после: CREATE INDEX idx_tasks_status_due_date ON tasks (status, due_date) ---
+EXPLAIN ANALYZE
+
+SELECT id, title, due_date FROM tasks
+
+WHERE status = 'new'
+
+ORDER BY due_date
+
+LIMIT 20;
+
+                                                                     QUERY PLAN                                                                     
+----------------------------------------------------------------------------------------------------------------------------------------------------
+ Limit  (cost=0.42..7.08 rows=20 width=47) (actual time=0.052..0.076 rows=20.00 loops=1)
+   Buffers: shared hit=20 read=3
+   ->  Index Scan using idx_tasks_status_due_date on tasks  (cost=0.42..25321.45 rows=76101 width=47) (actual time=0.051..0.074 rows=20.00 loops=1)
+         Index Cond: ((status)::text = 'new'::text)
+         Index Searches: 1
+         Buffers: shared hit=20 read=3
+ Planning:
+   Buffers: shared hit=18 read=1
+ Planning Time: 1.001 ms
+ Execution Time: 0.092 ms
+(10 rows)
+
+
+
+
+
+\echo '=================================================================='
+
+==================================================================
+\echo 'Запрос 4. Комментарии к задаче с авторами (страница задачи)'
+
+Запрос 4. Комментарии к задаче с авторами (страница задачи)
+\echo '=================================================================='
+
+==================================================================
+\echo '--- до ---'
+
+--- до ---
+EXPLAIN ANALYZE
+
+SELECT c.created_at, u.name, c.body
+
+FROM comments c JOIN users u ON u.id = c.author_id
+
+WHERE c.task_id = 2
+
+ORDER BY c.created_at;
+
+                                                                   QUERY PLAN                                                                   
+------------------------------------------------------------------------------------------------------------------------------------------------
+ Gather Merge  (cost=16523.91..16524.14 rows=2 width=60) (actual time=33.781..38.028 rows=2.00 loops=1)
+   Workers Planned: 2
+   Workers Launched: 2
+   Buffers: shared hit=7740 read=2588
+   ->  Sort  (cost=15523.89..15523.89 rows=1 width=60) (actual time=19.140..19.141 rows=0.67 loops=3)
+         Sort Key: c.created_at
+         Sort Method: quicksort  Memory: 25kB
+         Buffers: shared hit=7740 read=2588
+         Worker 0:  Sort Method: quicksort  Memory: 25kB
+         Worker 1:  Sort Method: quicksort  Memory: 25kB
+         ->  Nested Loop  (cost=0.15..15523.88 rows=1 width=60) (actual time=8.126..19.120 rows=0.67 loops=3)
+               Buffers: shared hit=7726 read=2588
+               ->  Parallel Seq Scan on comments c  (cost=0.00..15518.36 rows=1 width=44) (actual time=8.039..19.032 rows=0.67 loops=3)
+                     Filter: (task_id = 2)
+                     Rows Removed by Filter: 333334
+                     Buffers: shared hit=7722 read=2588
+               ->  Memoize  (cost=0.15..5.51 rows=1 width=24) (actual time=0.129..0.130 rows=1.00 loops=2)
+                     Cache Key: c.author_id
+                     Cache Mode: logical
+                     Hits: 0  Misses: 2  Evictions: 0  Overflows: 0  Memory Usage: 1kB
+                     Buffers: shared hit=4
+                     ->  Index Scan using users_pkey on users u  (cost=0.14..5.50 rows=1 width=24) (actual time=0.005..0.005 rows=1.00 loops=2)
+                           Index Cond: (id = c.author_id)
+                           Index Searches: 2
+                           Buffers: shared hit=4
+ Planning:
+   Buffers: shared hit=83 read=3
+ Planning Time: 1.642 ms
+ Execution Time: 38.056 ms
+(29 rows)
+
+
+
+CREATE INDEX idx_comments_task_id ON comments (task_id);
+
+CREATE INDEX
+
+
+\echo '--- после: CREATE INDEX idx_comments_task_id ON comments (task_id) ---'
+
+--- после: CREATE INDEX idx_comments_task_id ON comments (task_id) ---
+EXPLAIN ANALYZE
+
+SELECT c.created_at, u.name, c.body
+
+FROM comments c JOIN users u ON u.id = c.author_id
+
+WHERE c.task_id = 2
+
+ORDER BY c.created_at;
+
+                                                                       QUERY PLAN                                                                       
+--------------------------------------------------------------------------------------------------------------------------------------------------------
+ Sort  (cost=22.88..22.89 rows=3 width=60) (actual time=0.133..0.134 rows=2.00 loops=1)
+   Sort Key: c.created_at
+   Sort Method: quicksort  Memory: 25kB
+   Buffers: shared hit=3 read=4
+   ->  Hash Join  (cost=16.51..22.86 rows=3 width=60) (actual time=0.105..0.128 rows=2.00 loops=1)
+         Hash Cond: (u.id = c.author_id)
+         Buffers: shared hit=3 read=4
+         ->  Seq Scan on users u  (cost=0.00..5.04 rows=204 width=24) (actual time=0.014..0.026 rows=204.00 loops=1)
+               Buffers: shared hit=3
+         ->  Hash  (cost=16.48..16.48 rows=3 width=44) (actual time=0.083..0.084 rows=2.00 loops=1)
+               Buckets: 1024  Batches: 1  Memory Usage: 9kB
+               Buffers: shared read=4
+               ->  Index Scan using idx_comments_task_id on comments c  (cost=0.42..16.48 rows=3 width=44) (actual time=0.078..0.078 rows=2.00 loops=1)
+                     Index Cond: (task_id = 2)
+                     Index Searches: 1
+                     Buffers: shared read=4
+ Planning:
+   Buffers: shared hit=22 read=1
+ Planning Time: 1.236 ms
+ Execution Time: 0.157 ms
+(20 rows)
+
+
+
+
+
+\echo '=================================================================='
+
+==================================================================
+\echo 'Запрос 5. Когда индекс НЕ помогает'
+
+Запрос 5. Когда индекс НЕ помогает
+\echo '=================================================================='
+
+==================================================================
+\echo '--- 5а. Отчёт по всем проектам: нужно прочитать все строки, индекс не используется ---'
+
+--- 5а. Отчёт по всем проектам: нужно прочитать все строки, индекс не используется ---
+EXPLAIN ANALYZE
+
+SELECT project_id, COUNT(*) AS total, COUNT(*) FILTER (WHERE status = 'done') AS done
+
+FROM tasks
+
+GROUP BY project_id;
+
+                                                                   QUERY PLAN                                                                    
+-------------------------------------------------------------------------------------------------------------------------------------------------
+ Finalize GroupAggregate  (cost=11858.78..12167.19 rows=1003 width=20) (actual time=46.971..51.163 rows=1003.00 loops=1)
+   Group Key: project_id
+   Buffers: shared hit=6646
+   ->  Gather Merge  (cost=11858.78..12139.11 rows=2407 width=20) (actual time=46.966..50.828 rows=3009.00 loops=1)
+         Workers Planned: 2
+         Workers Launched: 2
+         Buffers: shared hit=6646
+         ->  Sort  (cost=10858.75..10861.26 rows=1003 width=20) (actual time=34.542..34.576 rows=1003.00 loops=3)
+               Sort Key: project_id
+               Sort Method: quicksort  Memory: 64kB
+               Buffers: shared hit=6646
+               Worker 0:  Sort Method: quicksort  Memory: 64kB
+               Worker 1:  Sort Method: quicksort  Memory: 64kB
+               ->  Partial HashAggregate  (cost=10798.72..10808.75 rows=1003 width=20) (actual time=34.310..34.398 rows=1003.00 loops=3)
+                     Group Key: project_id
+                     Batches: 1  Memory Usage: 121kB
+                     Buffers: shared hit=6632
+                     Worker 0:  Batches: 1  Memory Usage: 121kB
+                     Worker 1:  Batches: 1  Memory Usage: 121kB
+                     ->  Parallel Seq Scan on tasks  (cost=0.00..8715.36 rows=208336 width=10) (actual time=0.008..7.847 rows=166669.00 loops=3)
+                           Buffers: shared hit=6632
+ Planning:
+   Buffers: shared hit=10 read=3
+ Planning Time: 0.121 ms
+ Execution Time: 51.229 ms
+(25 rows)
+
+
+
+\echo '--- 5б. Поиск по части названия: обычный индекс (B-tree) не умеет искать «%слово%» ---'
+
+--- 5б. Поиск по части названия: обычный индекс (B-tree) не умеет искать «%слово%» ---
+EXPLAIN ANALYZE
+
+SELECT id, title FROM tasks WHERE title ILIKE '%задача №4999%';
+
+                                                       QUERY PLAN                                                        
+-------------------------------------------------------------------------------------------------------------------------
+ Gather  (cost=1000.00..10241.20 rows=50 width=43) (actual time=2.628..77.023 rows=111.00 loops=1)
+   Workers Planned: 2
+   Workers Launched: 2
+   Buffers: shared hit=6632
+   ->  Parallel Seq Scan on tasks  (cost=0.00..9236.20 rows=21 width=43) (actual time=35.784..59.164 rows=37.00 loops=3)
+         Filter: ((title)::text ~~* '%задача №4999%'::text)
+         Rows Removed by Filter: 166632
+         Buffers: shared hit=6632
+ Planning Time: 0.542 ms
+ Execution Time: 77.039 ms
+(10 rows)
+
+
+
+\echo '--- 5в. Условие «status = done» подходит 60% строк: перебрать таблицу дешевле, чем идти по индексу ---'
+
+--- 5в. Условие «status = done» подходит 60% строк: перебрать таблицу дешевле, чем идти по индексу ---
+EXPLAIN ANALYZE
+
+SELECT COUNT(*) FROM tasks WHERE status = 'done';
+
+                                                                                   QUERY PLAN                                                                                    
+---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Finalize Aggregate  (cost=5835.55..5835.56 rows=1 width=8) (actual time=120.614..123.250 rows=1.00 loops=1)
+   Buffers: shared hit=5 read=262
+   ->  Gather  (cost=5835.33..5835.54 rows=2 width=8) (actual time=23.464..123.243 rows=3.00 loops=1)
+         Workers Planned: 2
+         Workers Launched: 2
+         Buffers: shared hit=5 read=262
+         ->  Partial Aggregate  (cost=4835.33..4835.34 rows=1 width=8) (actual time=9.809..9.810 rows=1.00 loops=3)
+               Buffers: shared hit=5 read=262
+               ->  Parallel Index Only Scan using idx_tasks_status_due_date on tasks  (cost=0.42..4524.89 rows=124175 width=0) (actual time=0.178..6.574 rows=100111.33 loops=3)
+                     Index Cond: (status = 'done'::text)
+                     Heap Fetches: 35
+                     Index Searches: 1
+                     Buffers: shared hit=5 read=262
+ Planning Time: 0.093 ms
+ Execution Time: 123.553 ms
+(15 rows)
+
+
+
+
+
+\echo '=================================================================='
+
+==================================================================
+\echo 'Цена индексов: место на диске'
+
+Цена индексов: место на диске
+\echo '=================================================================='
+
+==================================================================
+SELECT indexrelname AS index_name,
+
+       pg_size_pretty(pg_relation_size(indexrelid)) AS size
+
+FROM pg_stat_user_indexes
+
+WHERE relname IN ('tasks', 'comments')
+
+ORDER BY pg_relation_size(indexrelid) DESC;
+
+        index_name         |  size   
+---------------------------+---------
+ comments_pkey             | 21 MB
+ idx_comments_task_id      | 16 MB
+ tasks_pkey                | 11 MB
+ idx_tasks_assignee_status | 3608 kB
+ idx_tasks_project_id      | 3576 kB
+ idx_tasks_status_due_date | 3488 kB
+(6 rows)
+
+
+
+SELECT pg_size_pretty(pg_relation_size('tasks'))        AS tasks_table,
+
+       pg_size_pretty(pg_indexes_size('tasks'))         AS tasks_indexes;
+
+ tasks_table | tasks_indexes 
+-------------+---------------
+ 52 MB       | 21 MB
+(1 row)
+
+
+
+
+
+\echo '=================================================================='
+
+==================================================================
+\echo 'Цена индексов: вставка 50 000 задач без дополнительных индексов и с ними'
+
+Цена индексов: вставка 50 000 задач без дополнительных индексов и с ними
+\echo '(внутри транзакции с ROLLBACK, чтобы не менять данные)'
+
+(внутри транзакции с ROLLBACK, чтобы не менять данные)
+\echo '=================================================================='
+
+==================================================================
+-- проекты 1–3 и участники 2–4 из 02_seed.sql точно существуют (скрипт 04 удаляет только то, что сам создал)
+
+\echo '--- с тремя дополнительными индексами на tasks ---'
+
+--- с тремя дополнительными индексами на tasks ---
+BEGIN;
+
+BEGIN
+EXPLAIN ANALYZE
+
+INSERT INTO tasks (project_id, assignee_id, title, status, due_date)
+
+SELECT 1 + i % 3, 2 + i % 3, 'Вставка №' || i, 'new', DATE '2026-01-01' + i % 365
+
+FROM generate_series(1, 50000) AS i;
+
+                                                              QUERY PLAN                                                               
+---------------------------------------------------------------------------------------------------------------------------------------
+ Insert on tasks  (cost=0.00..2250.00 rows=0 width=0) (actual time=495.893..495.893 rows=0.00 loops=1)
+   Buffers: shared hit=601325 read=54 dirtied=913 written=1399
+   ->  Function Scan on generate_series i  (cost=0.00..2250.00 rows=50000 width=538) (actual time=3.289..40.431 rows=50000.00 loops=1)
+         Buffers: shared hit=50010 read=4 dirtied=1
+ Planning:
+   Buffers: shared hit=26 read=3
+ Planning Time: 0.108 ms
+ Trigger for constraint tasks_project_id_fkey: time=239.428 calls=50000
+ Trigger for constraint tasks_assignee_id_fkey: time=302.012 calls=50000
+ Execution Time: 1043.271 ms
+(10 rows)
+
+ROLLBACK;
+
+ROLLBACK
+
+
+\echo '--- без них (индексы удаляются внутри транзакции и возвращаются после ROLLBACK) ---'
+
+--- без них (индексы удаляются внутри транзакции и возвращаются после ROLLBACK) ---
+BEGIN;
+
+BEGIN
+DROP INDEX idx_tasks_project_id, idx_tasks_assignee_status, idx_tasks_status_due_date;
+
+DROP INDEX
+EXPLAIN ANALYZE
+
+INSERT INTO tasks (project_id, assignee_id, title, status, due_date)
+
+SELECT 1 + i % 3, 2 + i % 3, 'Вставка №' || i, 'new', DATE '2026-01-01' + i % 365
+
+FROM generate_series(1, 50000) AS i;
+
+                                                              QUERY PLAN                                                               
+---------------------------------------------------------------------------------------------------------------------------------------
+ Insert on tasks  (cost=0.00..2250.00 rows=0 width=0) (actual time=214.392..214.392 rows=0.00 loops=1)
+   Buffers: shared hit=151962 dirtied=707 written=1020
+   ->  Function Scan on generate_series i  (cost=0.00..2250.00 rows=50000 width=538) (actual time=2.150..32.606 rows=50000.00 loops=1)
+         Buffers: shared hit=50000
+ Planning Time: 0.064 ms
+ Trigger for constraint tasks_project_id_fkey: time=232.069 calls=50000
+ Trigger for constraint tasks_assignee_id_fkey: time=301.074 calls=50000
+ Execution Time: 753.672 ms
+(8 rows)
+
+ROLLBACK;
+
+ROLLBACK

@@ -1,0 +1,79 @@
+BEGIN;
+BEGIN
+SET LOCAL search_path = hotel_lab8;
+SET
+-- FK: ожидается foreign_key_violation.
+DO $$ BEGIN
+ INSERT INTO booking_services VALUES (999,1,NULL);
+ RAISE EXCEPTION 'Проверка FK пропустила нарушение';
+EXCEPTION WHEN foreign_key_violation THEN RAISE NOTICE 'FK: %', SQLERRM;
+END $$;
+DO
+psql:C:/Users/lugar/Documents/ChatGPT/ISIT/ISIT-lab8/lab8/sql/03_integrity.sql:8: NOTICE:  FK: insert or update on table "booking_services" violates foreign key constraint "booking_services_booking_id_fkey"
+-- CHECK dates: ожидается check_violation.
+DO $$ BEGIN
+ UPDATE bookings SET check_out=check_in WHERE id=1;
+ RAISE EXCEPTION 'Проверка CHECK dates пропустила нарушение';
+EXCEPTION WHEN check_violation THEN RAISE NOTICE 'CHECK dates: %', SQLERRM;
+END $$;
+DO
+psql:C:/Users/lugar/Documents/ChatGPT/ISIT/ISIT-lab8/lab8/sql/03_integrity.sql:14: NOTICE:  CHECK dates: new row for relation "bookings" violates check constraint "bookings_check"
+-- NOT NULL: ожидается not_null_violation.
+DO $$ BEGIN
+ UPDATE rooms SET title=NULL WHERE id=1;
+ RAISE EXCEPTION 'Проверка NOT NULL пропустила нарушение';
+EXCEPTION WHEN not_null_violation THEN RAISE NOTICE 'NOT NULL: %', SQLERRM;
+END $$;
+DO
+psql:C:/Users/lugar/Documents/ChatGPT/ISIT/ISIT-lab8/lab8/sql/03_integrity.sql:20: NOTICE:  NOT NULL: null value in column "title" of relation "rooms" violates not-null constraint
+-- UNIQUE: ожидается unique_violation.
+DO $$ BEGIN
+ INSERT INTO services(title,price) VALUES ('Завтрак',10);
+ RAISE EXCEPTION 'Проверка UNIQUE пропустила нарушение';
+EXCEPTION WHEN unique_violation THEN RAISE NOTICE 'UNIQUE: %', SQLERRM;
+END $$;
+DO
+psql:C:/Users/lugar/Documents/ChatGPT/ISIT/ISIT-lab8/lab8/sql/03_integrity.sql:26: NOTICE:  UNIQUE: duplicate key value violates unique constraint "services_title_key"
+-- 1:1: ожидается unique_violation.
+DO $$ BEGIN
+ INSERT INTO guest_profiles(guest_id) VALUES (1);
+ RAISE EXCEPTION 'Проверка 1:1 пропустила нарушение';
+EXCEPTION WHEN unique_violation THEN RAISE NOTICE '1:1: %', SQLERRM;
+END $$;
+DO
+psql:C:/Users/lugar/Documents/ChatGPT/ISIT/ISIT-lab8/lab8/sql/03_integrity.sql:32: NOTICE:  1:1: duplicate key value violates unique constraint "guest_profiles_pkey"
+-- N:M: ожидается unique_violation.
+DO $$ BEGIN
+ INSERT INTO booking_services VALUES (1,1,NULL);
+ RAISE EXCEPTION 'Проверка N:M пропустила нарушение';
+EXCEPTION WHEN unique_violation THEN RAISE NOTICE 'N:M: %', SQLERRM;
+END $$;
+DO
+psql:C:/Users/lugar/Documents/ChatGPT/ISIT/ISIT-lab8/lab8/sql/03_integrity.sql:38: NOTICE:  N:M: duplicate key value violates unique constraint "booking_services_pkey"
+-- RESTRICT: ожидается restrict_violation OR foreign_key_violation.
+DO $$ BEGIN
+ DELETE FROM rooms WHERE id=1;
+ RAISE EXCEPTION 'Проверка RESTRICT пропустила нарушение';
+EXCEPTION WHEN restrict_violation OR foreign_key_violation THEN RAISE NOTICE 'RESTRICT: %', SQLERRM;
+END $$;
+psql:C:/Users/lugar/Documents/ChatGPT/ISIT/ISIT-lab8/lab8/sql/03_integrity.sql:44: NOTICE:  RESTRICT: update or delete on table "rooms" violates RESTRICT setting of foreign key constraint "bookings_room_id_fkey" on table "bookings"
+DO
+DELETE FROM guests WHERE id=4;
+DELETE 1
+DO $$ BEGIN
+ IF EXISTS (SELECT FROM guest_profiles WHERE guest_id=4)
+ OR NOT EXISTS (SELECT FROM booking_services WHERE booking_id=2 AND service_id=1 AND requested_by IS NULL)
+ THEN RAISE EXCEPTION 'Ошибка CASCADE или SET NULL'; END IF;
+ RAISE NOTICE 'CASCADE: профиль удалён. SET NULL: заказ услуги сохранён.';
+END $$;
+DO
+psql:C:/Users/lugar/Documents/ChatGPT/ISIT/ISIT-lab8/lab8/sql/03_integrity.sql:51: NOTICE:  CASCADE: профиль удалён. SET NULL: заказ услуги сохранён.
+DELETE FROM bookings WHERE id=2;
+DELETE 1
+DO $$ BEGIN
+ IF EXISTS (SELECT FROM booking_services WHERE booking_id=2) THEN RAISE EXCEPTION 'Ошибка CASCADE'; END IF;
+END $$;
+DO
+ROLLBACK;
+
+ROLLBACK

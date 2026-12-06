@@ -1,0 +1,55 @@
+@startuml
+!pragma layout smetana
+skinparam dpi 160
+hide circle
+skinparam linetype ortho
+entity rooms {
+ * id : integer <<PK, identity>>
+ --
+ * title : varchar(120)
+ description : text
+ * nightly_rate : numeric(10,2) > 0
+}
+entity guests {
+ * id : integer <<PK, identity>>
+ --
+ * name : varchar(120), trim length >= 3
+}
+entity guest_profiles {
+ * guest_id : integer <<PK, FK>>
+ --
+ phone : varchar(30)
+ email : varchar(254) <<unique>>
+}
+entity bookings {
+ * id : integer <<PK, identity>>
+ --
+ * room_id : integer <<FK>>
+ * guest_id : integer <<FK>>
+ * check_in : date
+ * check_out : date > check_in
+ * status : varchar(12), default 'new'
+}
+entity services {
+ * id : integer <<PK, identity>>
+ --
+ * title : varchar(100) <<unique>>
+ * price : numeric(10,2) > 0
+}
+entity booking_services {
+ * booking_id : integer <<PK, FK>>
+ * service_id : integer <<PK, FK>>
+ --
+ requested_by : integer <<FK>>
+}
+guests ||--o| guest_profiles
+guests ||--o{ bookings
+rooms ||--o{ bookings
+bookings ||--o{ booking_services
+services ||--o{ booking_services
+guests |o--o{ booking_services : requested_by
+legend bottom
+ * обязательное поле
+ bookings.status ∈ {new, in_progress, done}
+endlegend
+@enduml

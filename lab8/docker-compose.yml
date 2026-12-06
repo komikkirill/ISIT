@@ -1,0 +1,19 @@
+services:
+  db:
+    image: postgres:18
+    environment:
+      POSTGRES_DB: hotel
+      POSTGRES_USER: lab8
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U lab8 -d hotel']
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    volumes:
+      - hotel_data:/var/lib/postgresql
+      - ./sql:/sql:ro
+      - ./example/sql:/example:ro
+      - ./extra:/extra:ro
+volumes:
+  hotel_data:
