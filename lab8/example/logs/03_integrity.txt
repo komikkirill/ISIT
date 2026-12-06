@@ -1,0 +1,191 @@
+-- =====================================================================
+
+-- Лабораторная работа №8. Проверка ссылочной целостности и ограничений
+
+-- Каждый запрос ниже НАРУШАЕТ правило, и база должна его отклонить.
+
+-- Запуск в psql:  \i /sql/03_integrity.sql   (после 02_seed.sql)
+
+-- Данные после скрипта не меняются: ошибочные запросы ничего не записывают,
+
+-- а проверки каскадов выполняются внутри транзакции с ROLLBACK.
+
+-- =====================================================================
+
+
+
+\echo '--- 1. Задача в несуществующем проекте (FOREIGN KEY) ---'
+
+--- 1. Задача в несуществующем проекте (FOREIGN KEY) ---
+DO $$ BEGIN
+
+INSERT INTO tasks (project_id, title) VALUES (99, 'Задача без проекта');
+
+RAISE EXCEPTION 'Expected 23503'; EXCEPTION WHEN SQLSTATE '23503' OR restrict_violation THEN RAISE NOTICE 'Expected %: %', SQLSTATE, SQLERRM; END $$;
+
+psql:C:/Users/lugar/Documents/ChatGPT/ISIT/ISIT-lab8/lab8/example/sql/03_integrity.sql:12: NOTICE:  Expected 23503: insert or update on table "tasks" violates foreign key constraint "tasks_project_id_fkey"
+DO
+
+
+\echo '--- 2. Неизвестный статус задачи (CHECK) ---'
+
+--- 2. Неизвестный статус задачи (CHECK) ---
+DO $$ BEGIN
+
+INSERT INTO tasks (project_id, title, status) VALUES (1, 'Проверить статус', 'finished');
+
+RAISE EXCEPTION 'Expected 23514'; EXCEPTION WHEN SQLSTATE '23514' THEN RAISE NOTICE 'Expected %: %', SQLSTATE, SQLERRM; END $$;
+
+DO
+psql:C:/Users/lugar/Documents/ChatGPT/ISIT/ISIT-lab8/lab8/example/sql/03_integrity.sql:17: NOTICE:  Expected 23514: new row for relation "tasks" violates check constraint "tasks_status_check"
+
+
+\echo '--- 3. Слишком короткое название (CHECK) ---'
+
+--- 3. Слишком короткое название (CHECK) ---
+DO $$ BEGIN
+
+INSERT INTO tasks (project_id, title) VALUES (1, 'Да');
+
+RAISE EXCEPTION 'Expected 23514'; EXCEPTION WHEN SQLSTATE '23514' THEN RAISE NOTICE 'Expected %: %', SQLSTATE, SQLERRM; END $$;
+
+DO
+psql:C:/Users/lugar/Documents/ChatGPT/ISIT/ISIT-lab8/lab8/example/sql/03_integrity.sql:22: NOTICE:  Expected 23514: new row for relation "tasks" violates check constraint "tasks_title_check"
+
+
+\echo '--- 4. Задача без названия (NOT NULL) ---'
+
+--- 4. Задача без названия (NOT NULL) ---
+DO $$ BEGIN
+
+INSERT INTO tasks (project_id, title) VALUES (1, NULL);
+
+RAISE EXCEPTION 'Expected 23502'; EXCEPTION WHEN SQLSTATE '23502' THEN RAISE NOTICE 'Expected %: %', SQLSTATE, SQLERRM; END $$;
+
+DO
+psql:C:/Users/lugar/Documents/ChatGPT/ISIT/ISIT-lab8/lab8/example/sql/03_integrity.sql:27: NOTICE:  Expected 23502: null value in column "title" of relation "tasks" violates not-null constraint
+
+
+\echo '--- 5. Повтор почты участника (UNIQUE) ---'
+
+--- 5. Повтор почты участника (UNIQUE) ---
+DO $$ BEGIN
+
+INSERT INTO users (name, email) VALUES ('Анна Двойник', 'anna@example.com');
+
+RAISE EXCEPTION 'Expected 23505'; EXCEPTION WHEN SQLSTATE '23505' THEN RAISE NOTICE 'Expected %: %', SQLSTATE, SQLERRM; END $$;
+
+psql:C:/Users/lugar/Documents/ChatGPT/ISIT/ISIT-lab8/lab8/example/sql/03_integrity.sql:32: NOTICE:  Expected 23505: duplicate key value violates unique constraint "users_email_key"
+DO
+
+
+\echo '--- 6. Второй профиль у одного участника (связь 1:1, PRIMARY KEY) ---'
+
+--- 6. Второй профиль у одного участника (связь 1:1, PRIMARY KEY) ---
+DO $$ BEGIN
+
+INSERT INTO user_profiles (user_id, position) VALUES (1, 'Второй профиль');
+
+RAISE EXCEPTION 'Expected 23505'; EXCEPTION WHEN SQLSTATE '23505' THEN RAISE NOTICE 'Expected %: %', SQLSTATE, SQLERRM; END $$;
+
+psql:C:/Users/lugar/Documents/ChatGPT/ISIT/ISIT-lab8/lab8/example/sql/03_integrity.sql:37: NOTICE:  Expected 23505: duplicate key value violates unique constraint "user_profiles_pkey"
+DO
+
+
+\echo '--- 7. Один и тот же тег у задачи дважды (связь N:M, составной PRIMARY KEY) ---'
+
+--- 7. Один и тот же тег у задачи дважды (связь N:M, составной PRIMARY KEY) ---
+DO $$ BEGIN
+
+INSERT INTO task_tags (task_id, tag_id) VALUES (1, 1);
+
+RAISE EXCEPTION 'Expected 23505'; EXCEPTION WHEN SQLSTATE '23505' THEN RAISE NOTICE 'Expected %: %', SQLSTATE, SQLERRM; END $$;
+
+psql:C:/Users/lugar/Documents/ChatGPT/ISIT/ISIT-lab8/lab8/example/sql/03_integrity.sql:42: NOTICE:  Expected 23505: duplicate key value violates unique constraint "task_tags_pkey"
+DO
+
+
+\echo '--- 8. Удаление проекта, в котором есть задачи (ON DELETE RESTRICT) ---'
+
+--- 8. Удаление проекта, в котором есть задачи (ON DELETE RESTRICT) ---
+DO $$ BEGIN
+
+DELETE FROM projects WHERE id = 1;
+
+RAISE EXCEPTION 'Expected 23503'; EXCEPTION WHEN SQLSTATE '23503' OR restrict_violation THEN RAISE NOTICE 'Expected %: %', SQLSTATE, SQLERRM; END $$;
+
+psql:C:/Users/lugar/Documents/ChatGPT/ISIT/ISIT-lab8/lab8/example/sql/03_integrity.sql:47: NOTICE:  Expected 23001: update or delete on table "projects" violates RESTRICT setting of foreign key constraint "tasks_project_id_fkey" on table "tasks"
+DO
+
+
+\echo '--- 9. Удаление руководителя, у которого есть проекты (ON DELETE RESTRICT) ---'
+
+--- 9. Удаление руководителя, у которого есть проекты (ON DELETE RESTRICT) ---
+DO $$ BEGIN
+
+DELETE FROM users WHERE id = 1;
+
+RAISE EXCEPTION 'Expected 23503'; EXCEPTION WHEN SQLSTATE '23503' OR restrict_violation THEN RAISE NOTICE 'Expected %: %', SQLSTATE, SQLERRM; END $$;
+
+psql:C:/Users/lugar/Documents/ChatGPT/ISIT/ISIT-lab8/lab8/example/sql/03_integrity.sql:52: NOTICE:  Expected 23001: update or delete on table "users" violates RESTRICT setting of foreign key constraint "projects_owner_id_fkey" on table "projects"
+DO
+
+
+\echo '--- 10. Удаление задачи удаляет её комментарии и теги (ON DELETE CASCADE) ---'
+
+--- 10. Удаление задачи удаляет её комментарии и теги (ON DELETE CASCADE) ---
+BEGIN;
+
+BEGIN
+SELECT
+
+    (SELECT COUNT(*) FROM comments  WHERE task_id = 2) AS comments_before,
+
+    (SELECT COUNT(*) FROM task_tags WHERE task_id = 2) AS tags_before;
+
+ comments_before | tags_before 
+-----------------+-------------
+               2 |           2
+(1 row)
+
+DELETE FROM tasks WHERE id = 2;
+
+DELETE 1
+SELECT
+
+    (SELECT COUNT(*) FROM comments  WHERE task_id = 2) AS comments_after,
+
+    (SELECT COUNT(*) FROM task_tags WHERE task_id = 2) AS tags_after;
+
+ comments_after | tags_after 
+----------------+------------
+              0 |          0
+(1 row)
+
+ROLLBACK;
+
+ROLLBACK
+
+
+\echo '--- 11. Удаление исполнителя оставляет задачи без исполнителя (ON DELETE SET NULL) ---'
+
+--- 11. Удаление исполнителя оставляет задачи без исполнителя (ON DELETE SET NULL) ---
+BEGIN;
+
+BEGIN
+DELETE FROM users WHERE id = 4;
+
+DELETE 1
+SELECT id, title, assignee_id FROM tasks WHERE id IN (4, 5) ORDER BY id;
+
+ id |              title               | assignee_id 
+----+----------------------------------+-------------
+  4 | Спроектировать экран авторизации |            
+  5 | Реализовать список заказов       |            
+(2 rows)
+
+ROLLBACK;
+
+ROLLBACK
+
+

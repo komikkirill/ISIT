@@ -1,0 +1,103 @@
+SET
+DROP TABLE
+CREATE TABLE
+CREATE TABLE
+         List of tables
+ Schema | Name  | Type  | Owner 
+--------+-------+-------+-------
+ public | tags  | table | lab8
+ public | users | table | lab8
+(2 rows)
+
+CREATE TABLE
+                    Table "public.user_profiles"
+  Column  |          Type          | Collation | Nullable | Default 
+----------+------------------------+-----------+----------+---------
+ user_id  | integer                |           | not null | 
+ position | character varying(100) |           |          | 
+ phone    | character varying(20)  |           |          | 
+ telegram | character varying(50)  |           |          | 
+Indexes:
+    "user_profiles_pkey" PRIMARY KEY, btree (user_id)
+    "user_profiles_telegram_key" UNIQUE CONSTRAINT, btree (telegram)
+Foreign-key constraints:
+    "user_profiles_user_id_fkey" FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+
+CREATE TABLE
+                                         Table "public.projects"
+   Column    |            Type             | Collation | Nullable |               Default                
+-------------+-----------------------------+-----------+----------+--------------------------------------
+ id          | integer                     |           | not null | nextval('projects_id_seq'::regclass)
+ title       | character varying(150)      |           | not null | 
+ description | text                        |           |          | 
+ owner_id    | integer                     |           | not null | 
+ created_at  | timestamp without time zone |           | not null | now()
+Indexes:
+    "projects_pkey" PRIMARY KEY, btree (id)
+    "projects_title_key" UNIQUE CONSTRAINT, btree (title)
+Foreign-key constraints:
+    "projects_owner_id_fkey" FOREIGN KEY (owner_id) REFERENCES users(id) ON DELETE RESTRICT
+
+CREATE TABLE
+                                         Table "public.tasks"
+   Column    |            Type             | Collation | Nullable |              Default              
+-------------+-----------------------------+-----------+----------+-----------------------------------
+ id          | integer                     |           | not null | nextval('tasks_id_seq'::regclass)
+ project_id  | integer                     |           | not null | 
+ assignee_id | integer                     |           |          | 
+ title       | character varying(200)      |           | not null | 
+ status      | character varying(20)       |           | not null | 'new'::character varying
+ priority    | character varying(10)       |           | not null | 'medium'::character varying
+ due_date    | date                        |           |          | 
+ created_at  | timestamp without time zone |           | not null | now()
+Indexes:
+    "tasks_pkey" PRIMARY KEY, btree (id)
+Check constraints:
+    "tasks_priority_check" CHECK (priority::text = ANY (ARRAY['low'::character varying, 'medium'::character varying, 'high'::character varying]::text[]))
+    "tasks_status_check" CHECK (status::text = ANY (ARRAY['new'::character varying, 'in_progress'::character varying, 'done'::character varying]::text[]))
+    "tasks_title_check" CHECK (char_length(title::text) >= 3)
+Foreign-key constraints:
+    "tasks_assignee_id_fkey" FOREIGN KEY (assignee_id) REFERENCES users(id) ON DELETE SET NULL
+    "tasks_project_id_fkey" FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE RESTRICT
+
+CREATE TABLE
+                                        Table "public.comments"
+   Column   |            Type             | Collation | Nullable |               Default                
+------------+-----------------------------+-----------+----------+--------------------------------------
+ id         | integer                     |           | not null | nextval('comments_id_seq'::regclass)
+ task_id    | integer                     |           | not null | 
+ author_id  | integer                     |           | not null | 
+ body       | text                        |           | not null | 
+ created_at | timestamp without time zone |           | not null | now()
+Indexes:
+    "comments_pkey" PRIMARY KEY, btree (id)
+Check constraints:
+    "comments_body_check" CHECK (char_length(body) > 0)
+Foreign-key constraints:
+    "comments_author_id_fkey" FOREIGN KEY (author_id) REFERENCES users(id) ON DELETE RESTRICT
+    "comments_task_id_fkey" FOREIGN KEY (task_id) REFERENCES tasks(id) ON DELETE CASCADE
+
+CREATE TABLE
+              Table "public.task_tags"
+ Column  |  Type   | Collation | Nullable | Default 
+---------+---------+-----------+----------+---------
+ task_id | integer |           | not null | 
+ tag_id  | integer |           | not null | 
+Indexes:
+    "task_tags_pkey" PRIMARY KEY, btree (task_id, tag_id)
+Foreign-key constraints:
+    "task_tags_tag_id_fkey" FOREIGN KEY (tag_id) REFERENCES tags(id) ON DELETE CASCADE
+    "task_tags_task_id_fkey" FOREIGN KEY (task_id) REFERENCES tasks(id) ON DELETE CASCADE
+
+INSERT 0 4
+INSERT 0 3
+INSERT 0 3
+INSERT 0 7
+INSERT 0 5
+INSERT 0 4
+INSERT 0 8
+ tasks | comments | task_tags 
+-------+----------+-----------
+     7 |        5 |         8
+(1 row)
+

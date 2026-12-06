@@ -1,0 +1,389 @@
+-- =====================================================================
+
+-- Лабораторная работа №8. CRUD-операции
+
+-- Запуск в psql:  \i /sql/04_crud.sql   (после 02_seed.sql)
+
+-- Рядом с каждым запросом указан адрес REST API из лабораторной работы №7,
+
+-- который будет выполнять этот запрос, когда API подключится к базе.
+
+-- =====================================================================
+
+
+
+-- ---------------------------------------------------------------------
+
+-- CREATE (INSERT)
+
+-- ---------------------------------------------------------------------
+
+
+
+\echo '=== INSERT: создать задачу (POST /api/tasks) ==='
+
+=== INSERT: создать задачу (POST /api/tasks) ===
+-- RETURNING возвращает созданную строку сразу, отдельный SELECT не нужен.
+
+-- \gset сохраняет номер новой задачи в переменную psql :task_id для следующих запросов.
+
+INSERT INTO tasks (project_id, assignee_id, title, priority, due_date)
+
+VALUES (1, 2, 'Подключить базу данных к API', 'high', '2026-11-15')
+
+RETURNING id AS task_id, title, status, priority, due_date \gset
+
+INSERT 0 1
+SELECT id, project_id, assignee_id, title, status, priority, due_date
+
+FROM tasks WHERE id = :task_id;
+
+ id | project_id | assignee_id |            title             | status | priority |  due_date  
+----+------------+-------------+------------------------------+--------+----------+------------
+ 12 |          1 |           2 | Подключить базу данных к API | new    | high     | 2026-11-15
+(1 row)
+
+
+
+\echo '=== INSERT: несколько строк одной командой — теги новой задачи (N:M) ==='
+
+=== INSERT: несколько строк одной командой — теги новой задачи (N:M) ===
+INSERT INTO task_tags (task_id, tag_id) VALUES (:task_id, 2), (:task_id, 4);
+
+INSERT 0 2
+
+
+\echo '=== INSERT: создать проект (POST /api/projects) ==='
+
+=== INSERT: создать проект (POST /api/projects) ===
+INSERT INTO projects (title, description, owner_id)
+
+VALUES ('Чат-бот поддержки', 'Бот для ответов на частые вопросы', 1)
+
+RETURNING id, title, owner_id;
+
+ id |       title       | owner_id 
+----+-------------------+----------
+  4 | Чат-бот поддержки |        1
+(1 row)
+
+INSERT 0 1
+
+
+-- ---------------------------------------------------------------------
+
+-- READ (SELECT)
+
+-- ---------------------------------------------------------------------
+
+
+
+\echo '=== SELECT: список задач с фильтром по статусу (GET /api/tasks?status=in_progress) ==='
+
+=== SELECT: список задач с фильтром по статусу (GET /api/tasks?status=in_progress) ===
+SELECT id, title, status, priority, due_date
+
+FROM tasks
+
+WHERE status = 'in_progress'
+
+ORDER BY due_date;
+
+ id |              title              |   status    | priority |  due_date  
+----+---------------------------------+-------------+----------+------------
+  2 | Подключить форму обратной связи | in_progress | medium   | 2026-10-10
+  5 | Реализовать список заказов      | in_progress | high     | 2026-10-12
+(2 rows)
+
+
+
+\echo '=== SELECT: одна задача (GET /api/tasks/{id}) ==='
+
+=== SELECT: одна задача (GET /api/tasks/{id}) ===
+SELECT id, project_id, assignee_id, title, status, priority, due_date
+
+FROM tasks
+
+WHERE id = 5;
+
+ id | project_id | assignee_id |           title            |   status    | priority |  due_date  
+----+------------+-------------+----------------------------+-------------+----------+------------
+  5 |          2 |           4 | Реализовать список заказов | in_progress | high     | 2026-10-12
+(1 row)
+
+
+
+\echo '=== SELECT + JOIN: задачи с названием проекта и именем исполнителя ==='
+
+=== SELECT + JOIN: задачи с названием проекта и именем исполнителя ===
+-- LEFT JOIN, потому что у части задач исполнителя нет: обычный JOIN их бы потерял
+
+SELECT t.id, t.title, p.title AS project, u.name AS assignee, t.status
+
+FROM tasks t
+
+JOIN projects p ON p.id = t.project_id
+
+LEFT JOIN users u ON u.id = t.assignee_id
+
+ORDER BY t.id;
+
+ id |                title                |       project        |   assignee    |   status    
+----+-------------------------------------+----------------------+---------------+-------------
+  1 | Сверстать главную страницу          | Сайт компании        | Игорь Смирнов | done
+  2 | Подключить форму обратной связи     | Сайт компании        | Игорь Смирнов | in_progress
+  3 | Написать тексты для раздела «О нас» | Сайт компании        |               | new
+  4 | Спроектировать экран авторизации    | Мобильное приложение | Олег Кузнецов | done
+  5 | Реализовать список заказов          | Мобильное приложение | Олег Кузнецов | in_progress
+  6 | Настроить уведомления               | Мобильное приложение | Мария Волкова | new
+  7 | Собрать требования у отдела кадров  | Внутренний портал    |               | new
+ 12 | Подключить базу данных к API        | Сайт компании        | Игорь Смирнов | new
+(8 rows)
+
+
+
+\echo '=== SELECT: задачи проекта (GET /api/projects/2/tasks) ==='
+
+=== SELECT: задачи проекта (GET /api/projects/2/tasks) ===
+SELECT id, title, status
+
+FROM tasks
+
+WHERE project_id = 2
+
+ORDER BY id;
+
+ id |              title               |   status    
+----+----------------------------------+-------------
+  4 | Спроектировать экран авторизации | done
+  5 | Реализовать список заказов       | in_progress
+  6 | Настроить уведомления            | new
+(3 rows)
+
+
+
+\echo '=== SELECT: задачи без исполнителя (IS NULL, а не = NULL) ==='
+
+=== SELECT: задачи без исполнителя (IS NULL, а не = NULL) ===
+SELECT id, title FROM tasks WHERE assignee_id IS NULL;
+
+ id |                title                
+----+-------------------------------------
+  3 | Написать тексты для раздела «О нас»
+  7 | Собрать требования у отдела кадров
+(2 rows)
+
+
+
+\echo '=== SELECT + N:M: теги каждой задачи одной строкой ==='
+
+=== SELECT + N:M: теги каждой задачи одной строкой ===
+SELECT t.id, t.title, string_agg(g.name, ', ' ORDER BY g.name) AS tags
+
+FROM tasks t
+
+JOIN task_tags tt ON tt.task_id = t.id
+
+JOIN tags g       ON g.id = tt.tag_id
+
+GROUP BY t.id, t.title
+
+ORDER BY t.id;
+
+ id |              title               |       tags        
+----+----------------------------------+-------------------
+  1 | Сверстать главную страницу       | design, frontend
+  2 | Подключить форму обратной связи  | backend, frontend
+  4 | Спроектировать экран авторизации | design
+  5 | Реализовать список заказов       | backend, срочно
+  6 | Настроить уведомления            | backend
+ 12 | Подключить базу данных к API     | backend, срочно
+(6 rows)
+
+
+
+\echo '=== SELECT + 1:1: участники и их профили ==='
+
+=== SELECT + 1:1: участники и их профили ===
+SELECT u.name, u.role, pr.position, pr.telegram
+
+FROM users u
+
+LEFT JOIN user_profiles pr ON pr.user_id = u.id
+
+ORDER BY u.id;
+
+     name      |   role    |      position       | telegram  
+---------------+-----------+---------------------+-----------
+ Анна Петрова  | manager   | Руководитель группы | @anna_p
+ Игорь Смирнов | developer | Backend-разработчик | @igor_dev
+ Мария Волкова | tester    | Тестировщик         | @maria_qa
+ Олег Кузнецов | developer |                     | 
+(4 rows)
+
+
+
+\echo '=== SELECT + GROUP BY: загрузка участников (отчёт руководителя) ==='
+
+=== SELECT + GROUP BY: загрузка участников (отчёт руководителя) ===
+SELECT u.name,
+
+       COUNT(t.id)                                    AS total,
+
+       COUNT(t.id) FILTER (WHERE t.status <> 'done')  AS open_tasks
+
+FROM users u
+
+LEFT JOIN tasks t ON t.assignee_id = u.id
+
+GROUP BY u.id, u.name
+
+ORDER BY open_tasks DESC, u.name;
+
+     name      | total | open_tasks 
+---------------+-------+------------
+ Игорь Смирнов |     3 |          2
+ Мария Волкова |     1 |          1
+ Олег Кузнецов |     2 |          1
+ Анна Петрова  |     0 |          0
+(4 rows)
+
+
+
+\echo '=== SELECT: комментарии к задаче с авторами ==='
+
+=== SELECT: комментарии к задаче с авторами ===
+SELECT c.created_at::date AS date, u.name AS author, c.body
+
+FROM comments c
+
+JOIN users u ON u.id = c.author_id
+
+WHERE c.task_id = 2
+
+ORDER BY c.created_at;
+
+    date    |    author     |                     body                      
+------------+---------------+-----------------------------------------------
+ 2026-12-06 | Анна Петрова  | Форму нужно подключить к почте отдела продаж.
+ 2026-12-06 | Игорь Смирнов | Почту настроил, осталась защита от спама.
+(2 rows)
+
+
+
+-- ---------------------------------------------------------------------
+
+-- UPDATE
+
+-- ---------------------------------------------------------------------
+
+
+
+\echo '=== UPDATE: перевести новую задачу в работу (PATCH /api/tasks/{id}) ==='
+
+=== UPDATE: перевести новую задачу в работу (PATCH /api/tasks/{id}) ===
+-- Перед UPDATE и DELETE полезно выполнить SELECT с тем же WHERE,
+
+-- чтобы убедиться, что изменятся именно нужные строки.
+
+UPDATE tasks
+
+SET status = 'in_progress'
+
+WHERE id = :task_id
+
+RETURNING id, title, status;
+
+ id |            title             |   status    
+----+------------------------------+-------------
+ 12 | Подключить базу данных к API | in_progress
+(1 row)
+
+UPDATE 1
+
+
+\echo '=== UPDATE: несколько полей сразу (PUT /api/tasks/{id}) ==='
+
+=== UPDATE: несколько полей сразу (PUT /api/tasks/{id}) ===
+UPDATE tasks
+
+SET priority = 'medium', due_date = due_date + 7
+
+WHERE id = :task_id
+
+RETURNING id, priority, due_date;
+
+ id | priority |  due_date  
+----+----------+------------
+ 12 | medium   | 2026-11-22
+(1 row)
+
+UPDATE 1
+
+
+\echo '=== UPDATE: назначить исполнителя всем задачам без исполнителя в проекте 1 ==='
+
+=== UPDATE: назначить исполнителя всем задачам без исполнителя в проекте 1 ===
+UPDATE tasks
+
+SET assignee_id = 4
+
+WHERE project_id = 1 AND assignee_id IS NULL
+
+RETURNING id, title, assignee_id;
+
+ id |                title                | assignee_id 
+----+-------------------------------------+-------------
+  3 | Написать тексты для раздела «О нас» |           4
+(1 row)
+
+UPDATE 1
+
+
+-- ---------------------------------------------------------------------
+
+-- DELETE
+
+-- ---------------------------------------------------------------------
+
+
+
+\echo '=== DELETE: удалить задачу (DELETE /api/tasks/{id}); теги удалятся каскадом ==='
+
+=== DELETE: удалить задачу (DELETE /api/tasks/{id}); теги удалятся каскадом ===
+DELETE FROM tasks WHERE id = :task_id RETURNING id, title;
+
+ id |            title             
+----+------------------------------
+ 12 | Подключить базу данных к API
+(1 row)
+
+DELETE 1
+SELECT COUNT(*) AS tags_left FROM task_tags WHERE task_id = :task_id;
+
+ tags_left 
+-----------
+         0
+(1 row)
+
+
+
+\echo '=== DELETE: удалить пустой проект (DELETE /api/projects/{id}) ==='
+
+=== DELETE: удалить пустой проект (DELETE /api/projects/{id}) ===
+DELETE FROM projects WHERE title = 'Чат-бот поддержки' RETURNING id, title;
+
+ id |       title       
+----+-------------------
+  4 | Чат-бот поддержки
+(1 row)
+
+DELETE 1
+
+
+\echo '=== DELETE: повторное удаление — 0 строк (в API это ответ 404) ==='
+
+=== DELETE: повторное удаление — 0 строк (в API это ответ 404) ===
+DELETE FROM tasks WHERE id = :task_id;
+
+DELETE 0
