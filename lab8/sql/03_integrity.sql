@@ -1,48 +1,56 @@
--- =====================================================================
--- Лабораторная работа №8. Часть 3. Проверка ссылочной целостности и ограничений
--- Каждый запрос ниже НАРУШАЕТ правило, и база должна его отклонить с ошибкой (ERROR).
--- Ошибка здесь — это успех: значит, ограничение работает.
--- Запуск в psql:  \i /sql/03_integrity.sql   (после 02_seed.sql)
--- \echo просто печатает строку, чтобы в выводе было видно, какая проверка идёт.
--- =====================================================================
-
--- ГОТОВО (образец)
-\echo '--- 1. Задача в несуществующем проекте (FOREIGN KEY) ---'
-INSERT INTO tasks (project_id, title) VALUES (99, 'Задача без проекта');
--- ожидаемый ответ: ERROR: ... violates foreign key constraint "tasks_project_id_fkey"
-
--- ГОТОВО (образец)
-\echo '--- 2. Неизвестный статус задачи (CHECK) ---'
-INSERT INTO tasks (project_id, title, status) VALUES (1, 'Проверить статус', 'finished');
--- ожидаемый ответ: ERROR: ... violates check constraint "tasks_status_check"
-
--- TODO 3.1  По образцу напишите ещё четыре проверки ограничений (для каждой \echo и один запрос):
---             3. задача с названием 'Да'                      -> tasks_title_check
---             4. задача без названия (title = NULL)           -> violates not-null constraint
---             5. участник с почтой anna@example.com           -> users_email_key (UNIQUE)
---             6. второй профиль у участника № 1               -> user_profiles_pkey (связь 1:1)
---           ✔ Проверка: при запуске файла каждая из проверок 1–6 даёт ERROR с нужным именем ограничения.
-
-
--- TODO 3.2  Проверка связи N:M: повесьте на задачу № 1 тег № 1 ещё раз.
---           ✔ Проверка: ERROR ... duplicate key value violates unique constraint "task_tags_pkey".
-
-
--- TODO 3.3  Проверка ON DELETE RESTRICT: попробуйте удалить проект № 1 (в нём есть задачи)
---           и участника № 1 (он руководитель проектов):
---             DELETE FROM projects WHERE id = 1;
---           ✔ Проверка: обе команды дают ERROR ... is still referenced from table ...
-
-
--- TODO 3.4  Проверка ON DELETE CASCADE и SET NULL. Такие удаления выполняются успешно,
---           поэтому обернём их в транзакцию и отменим, чтобы не потерять данные:
---             \echo '--- 10. Удаление задачи удаляет её комментарии и теги (CASCADE) ---'
---             BEGIN;
---             SELECT COUNT(*) AS comments_before FROM comments WHERE task_id = 2;
---             DELETE FROM tasks WHERE id = 2;
---             SELECT COUNT(*) AS comments_after FROM comments WHERE task_id = 2;
---             ROLLBACK;
---           Затем так же проверьте SET NULL: удалите участника № 4 и посмотрите assignee_id
---           у задач № 4 и № 5 (SELECT id, title, assignee_id FROM tasks WHERE id IN (4, 5);), затем ROLLBACK.
---           ✔ Проверка: comments_before > 0, comments_after = 0; у задач 4 и 5 assignee_id пустой;
---             после ROLLBACK команда SELECT COUNT(*) FROM tasks; по-прежнему возвращает 7.
+BEGIN;
+SET LOCAL search_path = hotel_lab8;
+-- FK: ожидается foreign_key_violation.
+DO $$ BEGIN
+ INSERT INTO booking_services VALUES (999,1,NULL);
+ RAISE EXCEPTION 'Проверка FK пропустила нарушение';
+EXCEPTION WHEN foreign_key_violation THEN RAISE NOTICE 'FK: %', SQLERRM;
+END $$;
+-- CHECK dates: ожидается check_violation.
+DO $$ BEGIN
+ UPDATE bookings SET check_out=check_in WHERE id=1;
+ RAISE EXCEPTION 'Проверка CHECK dates пропустила нарушение';
+EXCEPTION WHEN check_violation THEN RAISE NOTICE 'CHECK dates: %', SQLERRM;
+END $$;
+-- NOT NULL: ожидается not_null_violation.
+DO $$ BEGIN
+ UPDATE rooms SET title=NULL WHERE id=1;
+ RAISE EXCEPTION 'Проверка NOT NULL пропустила нарушение';
+EXCEPTION WHEN not_null_violation THEN RAISE NOTICE 'NOT NULL: %', SQLERRM;
+END $$;
+-- UNIQUE: ожидается unique_violation.
+DO $$ BEGIN
+ INSERT INTO services(title,price) VALUES ('Завтрак',10);
+ RAISE EXCEPTION 'Проверка UNIQUE пропустила нарушение';
+EXCEPTION WHEN unique_violation THEN RAISE NOTICE 'UNIQUE: %', SQLERRM;
+END $$;
+-- 1:1: ожидается unique_violation.
+DO $$ BEGIN
+ INSERT INTO guest_profiles(guest_id) VALUES (1);
+ RAISE EXCEPTION 'Проверка 1:1 пропустила нарушение';
+EXCEPTION WHEN unique_violation THEN RAISE NOTICE '1:1: %', SQLERRM;
+END $$;
+-- N:M: ожидается unique_violation.
+DO $$ BEGIN
+ INSERT INTO booking_services VALUES (1,1,NULL);
+ RAISE EXCEPTION 'Проверка N:M пропустила нарушение';
+EXCEPTION WHEN unique_violation THEN RAISE NOTICE 'N:M: %', SQLERRM;
+END $$;
+-- RESTRICT: ожидается restrict_violation OR foreign_key_violation.
+DO $$ BEGIN
+ DELETE FROM rooms WHERE id=1;
+ RAISE EXCEPTION 'Проверка RESTRICT пропустила нарушение';
+EXCEPTION WHEN restrict_violation OR foreign_key_violation THEN RAISE NOTICE 'RESTRICT: %', SQLERRM;
+END $$;
+DELETE FROM guests WHERE id=4;
+DO $$ BEGIN
+ IF EXISTS (SELECT FROM guest_profiles WHERE guest_id=4)
+ OR NOT EXISTS (SELECT FROM booking_services WHERE booking_id=2 AND service_id=1 AND requested_by IS NULL)
+ THEN RAISE EXCEPTION 'Ошибка CASCADE или SET NULL'; END IF;
+ RAISE NOTICE 'CASCADE: профиль удалён. SET NULL: заказ услуги сохранён.';
+END $$;
+DELETE FROM bookings WHERE id=2;
+DO $$ BEGIN
+ IF EXISTS (SELECT FROM booking_services WHERE booking_id=2) THEN RAISE EXCEPTION 'Ошибка CASCADE'; END IF;
+END $$;
+ROLLBACK;

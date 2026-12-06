@@ -1,19 +1,19 @@
-# PostgreSQL 16 для лабораторной работы №8
-# Запуск:        docker compose up -d
-# Консоль psql:  docker compose exec db psql -U postgres -d taskdb
-# Папка sql/ видна внутри контейнера как /sql, поэтому в psql работает \i /sql/01_schema.sql
 services:
   db:
-    image: postgres:16
+    image: postgres:18
     environment:
-      POSTGRES_DB: taskdb
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: secret
-    ports:
-      - "${DB_PORT:-5432}:5432"
+      POSTGRES_DB: hotel
+      POSTGRES_USER: lab8
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U lab8 -d hotel']
+      interval: 3s
+      timeout: 3s
+      retries: 20
     volumes:
-      - ./sql:/sql
-      - pgdata:/var/lib/postgresql/data
-
+      - hotel_data:/var/lib/postgresql
+      - ./sql:/sql:ro
+      - ./example/sql:/example:ro
+      - ./extra:/extra:ro
 volumes:
-  pgdata:
+  hotel_data:

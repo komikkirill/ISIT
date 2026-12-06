@@ -1,55 +1,55 @@
-@startuml er
-' ER-диаграмма базы данных (PlantUML)
-' Как открыть: расширение «PlantUML» для VS Code (Alt+D — предпросмотр)
-'              или сайт https://www.plantuml.com/plantuml (вставить текст файла).
-' PK — первичный ключ, FK — внешний ключ, * — обязательное поле (NOT NULL)
-'
-' Обозначения связей (стороны читаются «от таблицы к таблице»):
-'   ||--o{   один ко многим   (у одной строки слева много строк справа; справа может не быть ни одной)
-'   ||--o|   один к одному    (справа не больше одной строки)
-'   |o--o{   один ко многим, где ссылка необязательна (внешний ключ может быть NULL)
-
+@startuml
+!pragma layout smetana
+skinparam dpi 160
 hide circle
 skinparam linetype ortho
-skinparam defaultFontName Arial
-skinparam shadowing false
-skinparam class {
-    BackgroundColor #FFFFFF
-    BorderColor #333333
-    ArrowColor #555555
-    HeaderBackgroundColor #E8F0FE
+entity rooms {
+ * id : integer <<PK, identity>>
+ --
+ * title : varchar(120)
+ description : text
+ * nightly_rate : numeric(10,2) > 0
 }
-
-' ---------- ГОТОВО (образец) ----------
-entity "users\nучастники" as users {
-    * id : SERIAL <<PK>>
-    --
-    * name : VARCHAR(100)
-    * email : VARCHAR(255) <<UNIQUE>>
-    * role : VARCHAR(20) <<CHECK>>
-    * created_at : TIMESTAMP
+entity guests {
+ * id : integer <<PK, identity>>
+ --
+ * name : varchar(120), trim length >= 3
 }
-
-entity "projects\nпроекты" as projects {
-    * id : SERIAL <<PK>>
-    --
-    * title : VARCHAR(150) <<UNIQUE>>
-    description : TEXT
-    * owner_id : INTEGER <<FK>>
-    * created_at : TIMESTAMP
+entity guest_profiles {
+ * guest_id : integer <<PK, FK>>
+ --
+ phone : varchar(30)
+ email : varchar(254) <<unique>>
 }
-
-users ||--o{ projects : "1 : N\nруководитель"
-
-' ---------- TODO ----------
-' Добавьте по образцу сущности user_profiles, tasks, comments, tags, task_tags
-' (поля — как в sql/01_schema.sql) и связи между ними:
-'   users    ||--o| user_profiles   1 : 1
-'   projects ||--o{ tasks           1 : N
-'   users    |o--o{ tasks           1 : N, исполнитель необязателен
-'   tasks    ||--o{ comments        1 : N
-'   users    ||--o{ comments        1 : N
-'   tasks    ||--o{ task_tags       N : M (через связующую таблицу)
-'   tags     ||--o{ task_tags       N : M
-' Затем перенесите диаграмму на свою предметную область.
+entity bookings {
+ * id : integer <<PK, identity>>
+ --
+ * room_id : integer <<FK>>
+ * guest_id : integer <<FK>>
+ * check_in : date
+ * check_out : date > check_in
+ * status : varchar(12), default 'new'
+}
+entity services {
+ * id : integer <<PK, identity>>
+ --
+ * title : varchar(100) <<unique>>
+ * price : numeric(10,2) > 0
+}
+entity booking_services {
+ * booking_id : integer <<PK, FK>>
+ * service_id : integer <<PK, FK>>
+ --
+ requested_by : integer <<FK>>
+}
+guests ||--o| guest_profiles
+guests ||--o{ bookings
+rooms ||--o{ bookings
+bookings ||--o{ booking_services
+services ||--o{ booking_services
+guests |o--o{ booking_services : requested_by
+legend bottom
+ * обязательное поле
+ bookings.status ∈ {new, in_progress, done}
+endlegend
 @enduml
