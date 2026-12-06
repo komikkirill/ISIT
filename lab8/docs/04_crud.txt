@@ -1,0 +1,184 @@
+BEGIN;
+BEGIN
+SET LOCAL search_path = hotel_lab8;
+SET
+-- POST /api/bookings
+INSERT INTO bookings(room_id,guest_id,check_in,check_out) VALUES (2,1,'2027-01-03','2027-01-07')
+RETURNING id AS booking_id \gset
+INSERT 0 1
+SELECT * FROM bookings WHERE id=:booking_id;
+ id | room_id | guest_id |  check_in  | check_out  | status 
+----+---------+----------+------------+------------+--------
+  6 |       2 |        1 | 2027-01-03 | 2027-01-07 | new
+(1 row)
+
+INSERT INTO booking_services VALUES (:booking_id,1,1),(:booking_id,3,NULL);
+INSERT 0 2
+-- GET /api/bookings и GET /api/bookings/{id}
+SELECT b.id,b.room_id,g.name AS guest_name,b.check_in,b.check_out,b.status
+FROM bookings b JOIN guests g ON g.id=b.guest_id ORDER BY b.id;
+ id | room_id |       guest_name        |   check_in   |  check_out   |   status    
+----+---------+-------------------------+--------------+--------------+-------------
+  1 |       3 | Петрова Анна Сергеевна  | 2026-10-01   | 2026-10-04   | done
+  2 |       2 | Петрова Анна Сергеевна  | 2024-06-02   | 2024-06-10   | in_progress
+  3 |       1 | Сидоров Петр Алексеевич | 2024-05-20   | 2024-05-25   | done
+  4 |       3 | ааыиталри               | 121212-12-12 | 212222-12-12 | new
+  5 |       1 | Тестовый Гость          | 2024-12-01   | 2024-12-05   | new
+  6 |       2 | Петрова Анна Сергеевна  | 2027-01-03   | 2027-01-07   | new
+(6 rows)
+
+SELECT * FROM bookings WHERE id=:booking_id;
+ id | room_id | guest_id |  check_in  | check_out  | status 
+----+---------+----------+------------+------------+--------
+  6 |       2 |        1 | 2027-01-03 | 2027-01-07 | new
+(1 row)
+
+-- GET /api/bookings?status=new
+SELECT * FROM bookings WHERE status='new' ORDER BY check_in,id;
+ id | room_id | guest_id |   check_in   |  check_out   | status 
+----+---------+----------+--------------+--------------+--------
+  5 |       1 |        3 | 2024-12-01   | 2024-12-05   | new
+  6 |       2 |        1 | 2027-01-03   | 2027-01-07   | new
+  4 |       3 |        5 | 121212-12-12 | 212222-12-12 | new
+(3 rows)
+
+-- PATCH /api/bookings/{id}
+UPDATE bookings SET status='in_progress' WHERE id=:booking_id RETURNING *;
+ id | room_id | guest_id |  check_in  | check_out  |   status    
+----+---------+----------+------------+------------+-------------
+  6 |       2 |        1 | 2027-01-03 | 2027-01-07 | in_progress
+(1 row)
+
+UPDATE 1
+-- Услуги каждой брони, включая брони без услуг
+SELECT b.id,s.title FROM bookings b LEFT JOIN booking_services bs ON b.id=bs.booking_id
+LEFT JOIN services s ON s.id=bs.service_id ORDER BY b.id,s.title;
+ id |   title   
+----+-----------
+  1 | Завтрак
+  2 | Завтрак
+  2 | Трансфер
+  3 | 
+  4 | 
+  5 | 
+  6 | Завтрак
+  6 | Прачечная
+(8 rows)
+
+-- Отчёт о спросе на номера
+SELECT r.id,r.title,count(b.id) AS bookings,coalesce(sum(b.check_out-b.check_in),0) AS nights
+FROM rooms r LEFT JOIN bookings b ON r.id=b.room_id GROUP BY r.id ORDER BY nights DESC,r.id;
+ id |              title              | bookings |  nights  
+----+---------------------------------+----------+----------
+  3 | Семейный номер                  |        2 | 33240722
+  2 | Люкс с панорамным видом         |        2 |       12
+  1 | Стандарт с двуспальной кроватью |        2 |        9
+(3 rows)
+
+-- DELETE /api/bookings/{id}
+DELETE FROM bookings WHERE id=:booking_id RETURNING *;
+ id | room_id | guest_id |  check_in  | check_out  |   status    
+----+---------+----------+------------+------------+-------------
+  6 |       2 |        1 | 2027-01-03 | 2027-01-07 | in_progress
+(1 row)
+
+DELETE 1
+-- PUT /api/bookings/{id}: заменить все изменяемые поля в новой демонстрационной брони.
+INSERT INTO bookings(room_id,guest_id,check_in,check_out) VALUES (2,1,'2027-01-03','2027-01-07')
+RETURNING id AS put_id \gset
+INSERT 0 1
+UPDATE bookings SET room_id=3,guest_id=2,check_in='2027-01-10',check_out='2027-01-14',status='new'
+WHERE id=:put_id RETURNING *;
+ id | room_id | guest_id |  check_in  | check_out  | status 
+----+---------+----------+------------+------------+--------
+  7 |       3 |        2 | 2027-01-10 | 2027-01-14 | new
+(1 row)
+
+UPDATE 1
+-- Ресурс /api/rooms: POST, GET списка и карточки, PATCH, PUT, DELETE.
+INSERT INTO rooms(title,nightly_rate) VALUES ('Студия',4200) RETURNING id AS room_id \gset
+INSERT 0 1
+SELECT id,title,description FROM rooms ORDER BY id;
+ id |              title              |                 description                 
+----+---------------------------------+---------------------------------------------
+  1 | Стандарт с двуспальной кроватью | Уютный номер с видом на город, 20 кв.м.
+  2 | Люкс с панорамным видом         | Просторный номер с гостиной зоной, 45 кв.м.
+  3 | Семейный номер                  | Две комнаты, идеально для отдыха с детьми.
+  4 | Студия                          | 
+(4 rows)
+
+SELECT id,title,description FROM rooms WHERE id=:room_id;
+ id | title  | description 
+----+--------+-------------
+  4 | Студия | 
+(1 row)
+
+UPDATE rooms SET description='Вид на сад' WHERE id=:room_id RETURNING *;
+ id | title  | description | nightly_rate 
+----+--------+-------------+--------------
+  4 | Студия | Вид на сад  |      4200.00
+(1 row)
+
+UPDATE 1
+UPDATE rooms SET title='Студия у сада',description='Первый этаж' WHERE id=:room_id RETURNING *;
+ id |     title     | description | nightly_rate 
+----+---------------+-------------+--------------
+  4 | Студия у сада | Первый этаж |      4200.00
+(1 row)
+
+UPDATE 1
+DELETE FROM rooms WHERE id=:room_id RETURNING id;
+ id 
+----
+  4
+(1 row)
+
+DELETE 1
+-- Ресурс /api/guests: контакты профиля и имя гостя изменяются в одной транзакции.
+INSERT INTO guests(name) VALUES ('Олег Мирный') RETURNING id AS guest_id \gset
+INSERT 0 1
+INSERT INTO guest_profiles(guest_id,email) VALUES (:guest_id,'oleg@example.org');
+INSERT 0 1
+SELECT g.id,g.name,p.phone,p.email FROM guests g LEFT JOIN guest_profiles p ON p.guest_id=g.id ORDER BY g.id;
+ id |          name           |      phone       |      email       
+----+-------------------------+------------------+------------------
+  1 | Петрова Анна Сергеевна  |                  | anna@example.org
+  2 | Сидоров Петр Алексеевич | +7 000 000-00-02 | 
+  3 | Тестовый Гость          |                  | 
+  4 | Иван Полевой            |                  | ivan@example.org
+  5 | ааыиталри               |                  | 
+  6 | Олег Мирный             |                  | oleg@example.org
+(6 rows)
+
+SELECT g.id,g.name,p.phone,p.email FROM guests g LEFT JOIN guest_profiles p ON p.guest_id=g.id WHERE g.id=:guest_id;
+ id |    name     | phone |      email       
+----+-------------+-------+------------------
+  6 | Олег Мирный |       | oleg@example.org
+(1 row)
+
+UPDATE guest_profiles SET phone='+7 000 000-00-05' WHERE guest_id=:guest_id RETURNING *;
+ guest_id |      phone       |      email       
+----------+------------------+------------------
+        6 | +7 000 000-00-05 | oleg@example.org
+(1 row)
+
+UPDATE 1
+UPDATE guests SET name='Олег Мирный' WHERE id=:guest_id;
+UPDATE 1
+UPDATE guest_profiles SET phone=NULL,email='guest@example.org' WHERE guest_id=:guest_id RETURNING *;
+ guest_id | phone |       email       
+----------+-------+-------------------
+        6 |       | guest@example.org
+(1 row)
+
+UPDATE 1
+DELETE FROM guests WHERE id=:guest_id RETURNING id;
+ id 
+----
+  6
+(1 row)
+
+DELETE 1
+ROLLBACK;
+
+ROLLBACK

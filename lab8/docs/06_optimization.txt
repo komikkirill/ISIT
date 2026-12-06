@@ -1,0 +1,273 @@
+SET search_path = hotel_lab8;
+SET
+DROP INDEX IF EXISTS bookings_room, bookings_guest, bookings_status_date, orders_requester;
+psql:C:/Users/lugar/Documents/ChatGPT/ISIT/ISIT-lab8/lab8/sql/06_optimization.sql:2: NOTICE:  index "bookings_room" does not exist, skipping
+psql:C:/Users/lugar/Documents/ChatGPT/ISIT/ISIT-lab8/lab8/sql/06_optimization.sql:2: NOTICE:  index "bookings_guest" does not exist, skipping
+psql:C:/Users/lugar/Documents/ChatGPT/ISIT/ISIT-lab8/lab8/sql/06_optimization.sql:2: NOTICE:  index "bookings_status_date" does not exist, skipping
+psql:C:/Users/lugar/Documents/ChatGPT/ISIT/ISIT-lab8/lab8/sql/06_optimization.sql:2: NOTICE:  index "orders_requester" does not exist, skipping
+DROP INDEX
+ANALYZE bookings;
+ANALYZE
+EXPLAIN (ANALYZE, BUFFERS) SELECT * FROM bookings WHERE room_id=45;
+                                                         QUERY PLAN                                                         
+----------------------------------------------------------------------------------------------------------------------------
+ Gather  (cost=1000.00..7293.79 rows=996 width=25) (actual time=1.268..126.343 rows=1000.00 loops=1)
+   Workers Planned: 2
+   Workers Launched: 2
+   Buffers: shared hit=3590
+   ->  Parallel Seq Scan on bookings  (cost=0.00..6194.19 rows=415 width=25) (actual time=0.505..7.967 rows=333.33 loops=3)
+         Filter: (room_id = 45)
+         Rows Removed by Filter: 166335
+         Buffers: shared hit=3590
+ Planning:
+   Buffers: shared hit=28
+ Planning Time: 0.101 ms
+ Execution Time: 126.384 ms
+(12 rows)
+
+CREATE INDEX bookings_room ON bookings(room_id);
+CREATE INDEX
+EXPLAIN (ANALYZE, BUFFERS) SELECT * FROM bookings WHERE room_id=45;
+                                                          QUERY PLAN                                                           
+-------------------------------------------------------------------------------------------------------------------------------
+ Bitmap Heap Scan on bookings  (cost=12.14..2228.65 rows=996 width=25) (actual time=0.087..0.161 rows=1000.00 loops=1)
+   Recheck Cond: (room_id = 45)
+   Heap Blocks: exact=25
+   Buffers: shared hit=25 read=4
+   ->  Bitmap Index Scan on bookings_room  (cost=0.00..11.89 rows=996 width=0) (actual time=0.075..0.075 rows=1000.00 loops=1)
+         Index Cond: (room_id = 45)
+         Index Searches: 1
+         Buffers: shared read=4
+ Planning:
+   Buffers: shared hit=15 read=1
+ Planning Time: 1.312 ms
+ Execution Time: 0.198 ms
+(12 rows)
+
+EXPLAIN (ANALYZE, BUFFERS) SELECT * FROM bookings WHERE guest_id=876;
+                                                        QUERY PLAN                                                         
+---------------------------------------------------------------------------------------------------------------------------
+ Gather  (cost=1000.00..7199.19 rows=50 width=25) (actual time=2.180..27.450 rows=50.00 loops=1)
+   Workers Planned: 2
+   Workers Launched: 2
+   Buffers: shared hit=3590
+   ->  Parallel Seq Scan on bookings  (cost=0.00..6194.19 rows=21 width=25) (actual time=2.987..10.301 rows=16.67 loops=3)
+         Filter: (guest_id = 876)
+         Rows Removed by Filter: 166652
+         Buffers: shared hit=3590
+ Planning Time: 0.032 ms
+ Execution Time: 27.462 ms
+(10 rows)
+
+CREATE INDEX bookings_guest ON bookings(guest_id);
+CREATE INDEX
+EXPLAIN (ANALYZE, BUFFERS) SELECT * FROM bookings WHERE guest_id=876;
+                                                          QUERY PLAN                                                           
+-------------------------------------------------------------------------------------------------------------------------------
+ Index Scan using bookings_guest on bookings  (cost=0.42..9.30 rows=50 width=25) (actual time=0.048..0.052 rows=50.00 loops=1)
+   Index Cond: (guest_id = 876)
+   Index Searches: 1
+   Buffers: shared hit=1 read=3
+ Planning:
+   Buffers: shared hit=15 read=1
+ Planning Time: 1.283 ms
+ Execution Time: 0.064 ms
+(8 rows)
+
+EXPLAIN (ANALYZE, BUFFERS) SELECT * FROM bookings WHERE status='new' ORDER BY check_in,id LIMIT 20;
+                                                                 QUERY PLAN                                                                  
+---------------------------------------------------------------------------------------------------------------------------------------------
+ Limit  (cost=8222.76..8225.09 rows=20 width=25) (actual time=29.212..32.690 rows=20.00 loops=1)
+   Buffers: shared hit=3680
+   ->  Gather Merge  (cost=8222.76..19027.00 rows=92767 width=25) (actual time=29.211..32.687 rows=20.00 loops=1)
+         Workers Planned: 2
+         Workers Launched: 2
+         Buffers: shared hit=3680
+         ->  Sort  (cost=7222.74..7319.37 rows=38653 width=25) (actual time=14.066..14.067 rows=20.00 loops=3)
+               Sort Key: check_in, id
+               Sort Method: top-N heapsort  Memory: 27kB
+               Buffers: shared hit=3680
+               Worker 0:  Sort Method: top-N heapsort  Memory: 27kB
+               Worker 1:  Sort Method: top-N heapsort  Memory: 26kB
+               ->  Parallel Seq Scan on bookings  (cost=0.00..6194.19 rows=38653 width=25) (actual time=0.011..12.370 rows=31373.00 loops=3)
+                     Filter: ((status)::text = 'new'::text)
+                     Rows Removed by Filter: 135295
+                     Buffers: shared hit=3590
+ Planning:
+   Buffers: shared hit=18 read=1
+ Planning Time: 0.478 ms
+ Execution Time: 32.712 ms
+(20 rows)
+
+CREATE INDEX bookings_status_date ON bookings(status,check_in,id);
+CREATE INDEX
+EXPLAIN (ANALYZE, BUFFERS) SELECT * FROM bookings WHERE status='new' ORDER BY check_in,id LIMIT 20;
+                                                                    QUERY PLAN                                                                    
+--------------------------------------------------------------------------------------------------------------------------------------------------
+ Limit  (cost=0.42..3.55 rows=20 width=25) (actual time=0.051..0.067 rows=20.00 loops=1)
+   Buffers: shared hit=20 read=3
+   ->  Index Scan using bookings_status_date on bookings  (cost=0.42..14515.01 rows=92768 width=25) (actual time=0.051..0.065 rows=20.00 loops=1)
+         Index Cond: ((status)::text = 'new'::text)
+         Index Searches: 1
+         Buffers: shared hit=20 read=3
+ Planning:
+   Buffers: shared hit=23 read=1
+ Planning Time: 0.912 ms
+ Execution Time: 0.077 ms
+(10 rows)
+
+-- Требуются все строки для агрегата, отдельный индекс на статус не исключает чтение.
+EXPLAIN (ANALYZE, BUFFERS) SELECT status,sum(check_out-check_in) FROM bookings GROUP BY status;
+                                                                     QUERY PLAN                                                                     
+----------------------------------------------------------------------------------------------------------------------------------------------------
+ Finalize GroupAggregate  (cost=8235.94..8236.82 rows=3 width=13) (actual time=123.112..125.724 rows=3.00 loops=1)
+   Group Key: status
+   Buffers: shared hit=3606
+   ->  Gather Merge  (cost=8235.94..8236.76 rows=7 width=13) (actual time=123.105..125.716 rows=6.00 loops=1)
+         Workers Planned: 2
+         Workers Launched: 2
+         Buffers: shared hit=3606
+         ->  Sort  (cost=7235.92..7235.93 rows=3 width=13) (actual time=29.556..29.557 rows=2.00 loops=3)
+               Sort Key: status
+               Sort Method: quicksort  Memory: 25kB
+               Buffers: shared hit=3606
+               Worker 0:  Sort Method: quicksort  Memory: 25kB
+               Worker 1:  Sort Method: quicksort  Memory: 25kB
+               ->  Partial HashAggregate  (cost=7235.87..7235.90 rows=3 width=13) (actual time=29.535..29.538 rows=2.00 loops=3)
+                     Group Key: status
+                     Batches: 1  Memory Usage: 32kB
+                     Buffers: shared hit=3590
+                     Worker 0:  Batches: 1  Memory Usage: 32kB
+                     Worker 1:  Batches: 1  Memory Usage: 32kB
+                     ->  Parallel Seq Scan on bookings  (cost=0.00..5673.35 rows=208335 width=13) (actual time=0.004..7.674 rows=166668.33 loops=3)
+                           Buffers: shared hit=3590
+ Planning:
+   Buffers: shared hit=11 read=1
+ Planning Time: 0.094 ms
+ Execution Time: 125.755 ms
+(25 rows)
+
+-- Поиск с ведущим процентом.
+EXPLAIN (ANALYZE, BUFFERS) SELECT * FROM rooms WHERE title ILIKE '%45%';
+
+                                              QUERY PLAN                                               
+-------------------------------------------------------------------------------------------------------
+ Seq Scan on rooms  (cost=0.00..13.00 rows=48 width=310) (actual time=0.029..0.121 rows=15.00 loops=1)
+   Filter: ((title)::text ~~* '%45%'::text)
+   Rows Removed by Filter: 488
+   Buffers: shared hit=4
+ Planning:
+   Buffers: shared hit=24
+ Planning Time: 0.778 ms
+ Execution Time: 0.128 ms
+(8 rows)
+
+-- Услуги, заказанные гостем. Составной PK начинается с booking_id.
+EXPLAIN (ANALYZE, BUFFERS) SELECT bs.booking_id,s.title FROM booking_services bs
+JOIN services s ON s.id=bs.service_id WHERE bs.requested_by=876;
+                                                                   QUERY PLAN                                                                    
+-------------------------------------------------------------------------------------------------------------------------------------------------
+ Gather  (cost=1000.16..11627.93 rows=100 width=222) (actual time=4.158..123.815 rows=100.00 loops=1)
+   Workers Planned: 2
+   Workers Launched: 2
+   Buffers: shared hit=5412
+   ->  Nested Loop  (cost=0.16..10617.93 rows=42 width=222) (actual time=11.405..26.768 rows=33.33 loops=3)
+         Buffers: shared hit=5412
+         ->  Parallel Seq Scan on booking_services bs  (cost=0.00..10614.35 rows=42 width=8) (actual time=11.397..26.747 rows=33.33 loops=3)
+               Filter: (requested_by = 876)
+               Rows Removed by Filter: 333301
+               Buffers: shared hit=5406
+         ->  Memoize  (cost=0.16..0.66 rows=1 width=222) (actual time=0.000..0.000 rows=1.00 loops=100)
+               Cache Key: bs.service_id
+               Cache Mode: logical
+               Hits: 97  Misses: 3  Evictions: 0  Overflows: 0  Memory Usage: 1kB
+               Buffers: shared hit=6
+               ->  Index Scan using services_pkey on services s  (cost=0.15..0.65 rows=1 width=222) (actual time=0.006..0.006 rows=1.00 loops=3)
+                     Index Cond: (id = bs.service_id)
+                     Index Searches: 3
+                     Buffers: shared hit=6
+ Planning:
+   Buffers: shared hit=74
+ Planning Time: 1.677 ms
+ Execution Time: 123.839 ms
+(23 rows)
+
+CREATE INDEX orders_requester ON booking_services(requested_by);
+CREATE INDEX
+EXPLAIN (ANALYZE, BUFFERS) SELECT bs.booking_id,s.title FROM booking_services bs
+JOIN services s ON s.id=bs.service_id WHERE bs.requested_by=876;
+                                                                     QUERY PLAN                                                                      
+-----------------------------------------------------------------------------------------------------------------------------------------------------
+ Nested Loop  (cost=0.58..310.10 rows=100 width=222) (actual time=0.097..0.165 rows=100.00 loops=1)
+   Buffers: shared hit=9 read=3
+   ->  Index Scan using orders_requester on booking_services bs  (cost=0.42..305.05 rows=100 width=8) (actual time=0.073..0.093 rows=100.00 loops=1)
+         Index Cond: (requested_by = 876)
+         Index Searches: 1
+         Buffers: shared hit=3 read=3
+   ->  Memoize  (cost=0.16..0.66 rows=1 width=222) (actual time=0.000..0.000 rows=1.00 loops=100)
+         Cache Key: bs.service_id
+         Cache Mode: logical
+         Hits: 97  Misses: 3  Evictions: 0  Overflows: 0  Memory Usage: 1kB
+         Buffers: shared hit=6
+         ->  Index Scan using services_pkey on services s  (cost=0.15..0.65 rows=1 width=222) (actual time=0.006..0.006 rows=1.00 loops=3)
+               Index Cond: (id = bs.service_id)
+               Index Searches: 3
+               Buffers: shared hit=6
+ Planning:
+   Buffers: shared hit=18 read=1
+ Planning Time: 1.103 ms
+ Execution Time: 0.187 ms
+(19 rows)
+
+-- Цена индексов. Одинаковые 50 000 вставок в откатываемых транзакциях.
+SELECT indexrelname, pg_size_pretty(pg_relation_size(indexrelid)) AS size
+FROM pg_stat_user_indexes WHERE schemaname='hotel_lab8' AND relname='bookings'
+ORDER BY indexrelname;
+     indexrelname     |  size   
+----------------------+---------
+ bookings_guest       | 3512 kB
+ bookings_pkey        | 11 MB
+ bookings_room        | 3600 kB
+ bookings_status_date | 15 MB
+(4 rows)
+
+BEGIN;
+BEGIN
+EXPLAIN (ANALYZE, BUFFERS) INSERT INTO bookings(room_id,guest_id,check_in,check_out)
+SELECT 1,1, date '2030-01-01'+i,date '2030-01-02'+i FROM generate_series(1,50000) i;
+                                                             QUERY PLAN                                                              
+-------------------------------------------------------------------------------------------------------------------------------------
+ Insert on bookings  (cost=0.00..875.00 rows=0 width=0) (actual time=443.780..443.781 rows=0.00 loops=1)
+   Buffers: shared hit=506305 read=234 dirtied=960 written=723
+   ->  Function Scan on generate_series i  (cost=0.00..875.00 rows=50000 width=62) (actual time=2.370..25.670 rows=50000.00 loops=1)
+         Buffers: shared hit=50011
+ Planning:
+   Buffers: shared hit=3
+ Planning Time: 0.029 ms
+ Trigger for constraint bookings_room_id_fkey: time=214.578 calls=50000
+ Trigger for constraint bookings_guest_id_fkey: time=214.661 calls=50000
+ Execution Time: 877.502 ms
+(10 rows)
+
+ROLLBACK;
+ROLLBACK
+BEGIN;
+BEGIN
+DROP INDEX bookings_room,bookings_guest,bookings_status_date;
+DROP INDEX
+EXPLAIN (ANALYZE, BUFFERS) INSERT INTO bookings(room_id,guest_id,check_in,check_out)
+SELECT 1,1, date '2030-01-01'+i,date '2030-01-02'+i FROM generate_series(1,50000) i;
+                                                             QUERY PLAN                                                              
+-------------------------------------------------------------------------------------------------------------------------------------
+ Insert on bookings  (cost=0.00..875.00 rows=0 width=0) (actual time=179.418..179.418 rows=0.00 loops=1)
+   Buffers: shared hit=151461 dirtied=456 written=457
+   ->  Function Scan on generate_series i  (cost=0.00..875.00 rows=50000 width=62) (actual time=2.211..22.217 rows=50000.00 loops=1)
+         Buffers: shared hit=50000
+ Planning Time: 0.037 ms
+ Trigger for constraint bookings_room_id_fkey: time=214.590 calls=50000
+ Trigger for constraint bookings_guest_id_fkey: time=213.991 calls=50000
+ Execution Time: 612.498 ms
+(8 rows)
+
+ROLLBACK;
+ROLLBACK

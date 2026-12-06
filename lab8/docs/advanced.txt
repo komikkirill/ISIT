@@ -1,0 +1,125 @@
+-- Запуск после 01–06 в изолированной учебной базе от владельца.
+BEGIN;
+BEGIN
+CREATE EXTENSION IF NOT EXISTS pg_trgm WITH SCHEMA public;
+CREATE EXTENSION
+SET LOCAL search_path = hotel_lab8,public;
+SET
+DROP INDEX IF EXISTS rooms_title_trgm;
+DROP INDEX
+EXPLAIN (ANALYZE, BUFFERS) SELECT * FROM rooms WHERE title ILIKE '%панорам%';
+psql:ISIT-lab8/lab8/extra/advanced.sql:5: NOTICE:  index "rooms_title_trgm" does not exist, skipping
+                                             QUERY PLAN                                              
+-----------------------------------------------------------------------------------------------------
+ Seq Scan on rooms  (cost=0.00..13.00 rows=1 width=310) (actual time=0.022..0.135 rows=1.00 loops=1)
+   Filter: ((title)::text ~~* '%панорам%'::text)
+   Rows Removed by Filter: 502
+   Buffers: shared hit=4
+ Planning:
+   Buffers: shared hit=42
+ Planning Time: 0.974 ms
+ Execution Time: 0.161 ms
+(8 rows)
+
+CREATE INDEX IF NOT EXISTS rooms_title_trgm ON rooms USING gin(title gin_trgm_ops);
+CREATE INDEX
+CREATE INDEX IF NOT EXISTS bookings_active_date ON bookings(check_in,id) WHERE status='in_progress';
+CREATE INDEX
+CREATE INDEX bookings_full_date_compare ON bookings(check_in,id);
+CREATE INDEX
+SELECT pg_size_pretty(pg_relation_size('bookings_full_date_compare')) AS all_rows,
+       pg_size_pretty(pg_relation_size('bookings_active_date')) AS active_only;
+ all_rows | active_only 
+----------+-------------
+ 11 MB    | 664 kB
+(1 row)
+
+DROP INDEX bookings_full_date_compare;
+DROP INDEX
+CREATE OR REPLACE VIEW room_demand AS
+SELECT r.id,r.title,count(b.id) AS booking_count
+FROM rooms r LEFT JOIN bookings b ON r.id=b.room_id GROUP BY r.id;
+CREATE VIEW
+EXPLAIN (ANALYZE, BUFFERS) SELECT * FROM rooms WHERE title ILIKE '%панорам%';
+                                             QUERY PLAN                                              
+-----------------------------------------------------------------------------------------------------
+ Seq Scan on rooms  (cost=0.00..10.29 rows=1 width=310) (actual time=0.013..0.122 rows=1.00 loops=1)
+   Filter: ((title)::text ~~* '%панорам%'::text)
+   Rows Removed by Filter: 502
+   Buffers: shared hit=4
+ Planning:
+   Buffers: shared hit=14
+ Planning Time: 1.033 ms
+ Execution Time: 0.129 ms
+(8 rows)
+
+EXPLAIN (ANALYZE, BUFFERS) SELECT id,check_in FROM bookings
+WHERE status='in_progress' ORDER BY check_in,id LIMIT 20;
+                                                                      QUERY PLAN                                                                      
+------------------------------------------------------------------------------------------------------------------------------------------------------
+ Limit  (cost=0.42..10.18 rows=20 width=8) (actual time=0.097..0.114 rows=20.00 loops=1)
+   Buffers: shared hit=20 read=2
+   ->  Index Only Scan using bookings_status_date on bookings  (cost=0.42..14373.26 rows=29450 width=8) (actual time=0.096..0.110 rows=20.00 loops=1)
+         Index Cond: (status = 'in_progress'::text)
+         Heap Fetches: 20
+         Index Searches: 1
+         Buffers: shared hit=20 read=2
+ Planning:
+   Buffers: shared hit=109 read=1
+ Planning Time: 2.342 ms
+ Execution Time: 0.126 ms
+(11 rows)
+
+SELECT * FROM room_demand WHERE id<=3 ORDER BY id;
+ id |              title              | booking_count 
+----+---------------------------------+---------------
+  1 | Стандарт с двуспальной кроватью |             2
+  2 | Люкс с панорамным видом         |             1
+  3 | Семейный номер                  |             2
+(3 rows)
+
+COMMIT;
+COMMIT
+-- Роль создаётся только для проверки. ROLLBACK отменит её и выдачу прав.
+BEGIN;
+BEGIN
+CREATE ROLE hotel_lab8_report_demo NOLOGIN;
+CREATE ROLE
+GRANT USAGE ON SCHEMA hotel_lab8 TO hotel_lab8_report_demo;
+GRANT
+GRANT SELECT ON hotel_lab8.room_demand TO hotel_lab8_report_demo;
+GRANT
+SET LOCAL ROLE hotel_lab8_report_demo;
+SET
+SELECT * FROM hotel_lab8.room_demand WHERE id=2;
+ id |          title          | booking_count 
+----+-------------------------+---------------
+  2 | Люкс с панорамным видом |             1
+(1 row)
+
+DO $$ BEGIN
+ PERFORM id FROM hotel_lab8.guests LIMIT 1;
+ RAISE EXCEPTION 'Обнаружено избыточное право';
+EXCEPTION WHEN insufficient_privilege THEN RAISE NOTICE 'Чтение гостей запрещено'; END $$;
+DO
+ROLLBACK;
+
+psql:ISIT-lab8/lab8/extra/advanced.sql:32: NOTICE:  Чтение гостей запрещено
+ROLLBACK
+-- Вложенный блок откатывает обе операции при нарушении FK.
+DO $$
+DECLARE original_name text;
+BEGIN
+ SELECT name INTO STRICT original_name FROM hotel_lab8.guests WHERE id=1;
+ BEGIN
+  UPDATE hotel_lab8.guests SET name='Пробное изменение' WHERE id=1;
+  INSERT INTO hotel_lab8.booking_services VALUES (-1,1,NULL);
+  RAISE EXCEPTION 'Отсутствовал ожидаемый отказ FK';
+ EXCEPTION WHEN foreign_key_violation THEN NULL;
+ END;
+ IF (SELECT name FROM hotel_lab8.guests WHERE id=1) IS DISTINCT FROM original_name
+ THEN RAISE EXCEPTION 'Первая операция сохранилась после ошибки'; END IF;
+ RAISE NOTICE 'Обе операции отменены, исходное имя сохранено';
+END $$;
+psql:ISIT-lab8/lab8/extra/advanced.sql:49: NOTICE:  Обе операции отменены, исходное имя сохранено
+DO
