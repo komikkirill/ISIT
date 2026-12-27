@@ -1,0 +1,12 @@
+.env
+*.log
+*.tmp
+*.lock
+*.stop
+*.csv
+~$*
+.vscode/
+vendor/
+node_modules/
+*.rdb
+*.aof

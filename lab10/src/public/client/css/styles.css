@@ -1,0 +1,167 @@
+body {
+  font-family: Arial, sans-serif;
+  background: #f3f4f6;
+  color: #222;
+  margin: 0;
+}
+
+/* Содержимое по центру страницы */
+.container {
+  max-width: 1230px;
+  margin: 0 auto;
+  padding: 20px;
+}
+
+/* Белая карточка */
+.card {
+  background: white;
+  border: 1px solid #ddd;
+  border-radius: 6px;
+  padding: 20px;
+  margin-bottom: 20px;
+}
+
+/* Поля форм */
+label {
+  display: block;
+  margin-top: 12px;
+  font-weight: bold;
+}
+
+input, select, textarea {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px;
+  margin-top: 4px;
+  font-size: 16px;
+  border: 1px solid #bbb;
+  border-radius: 4px;
+}
+
+/* Сообщение об ошибке под полем (красный текст) */
+.error {
+  color: #c0392b;
+  font-size: 14px;
+  min-height: 18px;
+}
+
+/* Кнопки */
+button {
+  padding: 8px 16px;
+  font-size: 16px;
+  border: 1px solid #aaa;
+  border-radius: 4px;
+  background: white;
+  cursor: pointer;
+}
+
+button.primary {
+  background: #2f80c9;
+  border-color: #2f80c9;
+  color: white;
+}
+
+button.danger {
+  color: #c0392b;
+  border-color: #c0392b;
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Строка с фильтрами */
+.toolbar {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 15px;
+}
+
+/* Таблица */
+table {
+  width: 100%;
+  border-collapse: collapse;
+  background: white;
+}
+
+th, td {
+  padding: 10px;
+  text-align: left;
+  border-bottom: 1px solid #ddd;
+}
+
+th {
+  background: #eef1f5;
+}
+
+/* Сообщения «Загрузка…», «Ничего не найдено», ошибки */
+.message {
+  padding: 15px;
+  margin-bottom: 15px;
+  border-radius: 4px;
+  background: #e8f0f8;
+}
+
+.message.error-message {
+  background: #fdecea;
+  color: #c0392b;
+}
+
+/* Верхняя панель */
+.topbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: white;
+  padding: 10px 20px;
+  border-bottom: 1px solid #ddd;
+}
+
+/* Нужно, чтобы атрибут hidden скрывал элементы */
+[hidden] {
+  display: none !important;
+}
+
+
+body { color: #213248; }
+.brand { color: #216bab; font-size: 23px; letter-spacing: -.6px; }
+#login { max-width: 360px; margin: 14vh auto; padding: 34px; }
+#login button { width: 100%; padding: 11px; margin-top: 12px; }
+h1 { font-size: 27px; }
+h2 { margin: 0 0 16px; }
+.topbar { gap: 20px; padding: 16px 5%; flex-wrap: wrap; }
+#user { margin-left: auto; }
+.heading, footer, .dates { display: flex; align-items: center; gap: 14px; }
+.heading { justify-content: space-between; margin: 13px 0; flex-wrap: wrap; }
+footer { justify-content: flex-end; margin-top: 14px; }
+.dates { align-items: start; }
+.dates div { flex: 1; min-width: 0; }
+.toolbar { flex-wrap: wrap; }
+.toolbar select, .toolbar input { flex: 1 1 160px; margin: 0; }
+.toolbar input { flex-grow: 3; }
+.scroll { overflow-x: auto; }
+table { font-size: 15px; min-width: 970px; }
+td { max-width: 225px; overflow-wrap: anywhere; padding: 16px 9px; }
+td:last-child { white-space: nowrap; max-width: none; }
+td button { padding: 5px 9px; font-size: 14px; margin-right: 5px; }
+td:nth-child(4),td:nth-child(5) { white-space: nowrap; }
+td span { padding: 5px 8px; background: #fff2d5; color: #895000; border-radius: 5px; }
+.in_progress { background: #e0f0ff; color: #125d9f; }
+.done { background: #def5ec; color: #16604c; }
+button.primary { background: #236daf; }
+button:hover { filter: brightness(.94); }
+dialog { border: 0; padding: 26px; border-radius: 8px; width: min(480px, 80vw); color: inherit; }
+dialog::backdrop { background: #17263866; }
+.error:empty { min-height: 4px; }
+.error:not(:empty) { margin-top: 6px; }
+#info { padding: 10px 14px; }
+.card p { margin-bottom: 0; }
+@media(max-width:650px) {
+  .container, .card { padding: 12px; }
+  #login { margin: 10vh 14px; padding: 20px; }
+  #user { margin-left: 0; }
+  .heading h1 { font-size: 22px; }
+}
+
+#paging button { margin-left: 10px; font-size: 14px; }
