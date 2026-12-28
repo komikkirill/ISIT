@@ -1,0 +1,72 @@
+BEGIN
+INSERT 0 50000
+INSERT 0 50000
+INSERT 0 50000
+ANALYZE
+ANALYZE
+ANALYZE
+Aggregate  (cost=1417.14..1417.15 rows=1 width=8) (actual rows=1 loops=1)
+  Buffers: shared hit=667
+  ->  Seq Scan on auth_tokens  (cost=0.00..1417.01 rows=52 width=0) (actual rows=50 loops=1)
+        Filter: (expires_at < now())
+        Rows Removed by Filter: 49951
+        Buffers: shared hit=667
+Planning:
+  Buffers: shared hit=25
+Planning Time: 1.084 ms
+Execution Time: 3.242 ms
+Seq Scan on report_requests  (cost=0.00..944.00 rows=48 width=4) (actual rows=50 loops=1)
+  Filter: (user_id = 1)
+  Rows Removed by Filter: 49950
+  Buffers: shared hit=319
+Planning:
+  Buffers: shared hit=17
+Planning Time: 0.937 ms
+Execution Time: 2.478 ms
+Seq Scan on ai_jobs  (cost=0.00..1093.00 rows=50 width=4) (actual rows=50 loops=1)
+  Filter: (user_id = 1)
+  Rows Removed by Filter: 49950
+  Buffers: shared hit=468
+Planning:
+  Buffers: shared hit=17
+Planning Time: 0.760 ms
+Execution Time: 2.466 ms
+Limit  (cost=9965.69..9970.59 rows=42 width=43) (actual rows=0 loops=1)
+  Buffers: shared hit=6433
+  ->  Gather Merge  (cost=9965.69..9970.59 rows=42 width=43) (actual rows=0 loops=1)
+        Workers Planned: 2
+        Workers Launched: 2
+        Buffers: shared hit=6433
+        ->  Sort  (cost=8965.66..8965.72 rows=21 width=43) (actual rows=0 loops=3)
+              Sort Key: id
+              Sort Method: quicksort  Memory: 25kB
+              Buffers: shared hit=6433
+              Worker 0:  Sort Method: quicksort  Memory: 25kB
+              Worker 1:  Sort Method: quicksort  Memory: 25kB
+              ->  Parallel Seq Scan on tasks  (cost=0.00..8965.20 rows=21 width=43) (actual rows=0 loops=3)
+                    Filter: ((title)::text ~~* '%отчёт%'::text)
+                    Rows Removed by Filter: 166669
+                    Buffers: shared hit=6361
+Planning:
+  Buffers: shared hit=35
+Planning Time: 1.238 ms
+Execution Time: 203.358 ms
+Limit  (cost=17406.84..17418.51 rows=100 width=8) (actual rows=100 loops=1)
+  Buffers: shared hit=6449
+  ->  Gather Merge  (cost=17406.84..66021.97 rows=416672 width=8) (actual rows=100 loops=1)
+        Workers Planned: 2
+        Workers Launched: 2
+        Buffers: shared hit=6449
+        ->  Sort  (cost=16406.81..16927.65 rows=208336 width=8) (actual rows=67 loops=3)
+              Sort Key: due_date, id
+              Sort Method: top-N heapsort  Memory: 31kB
+              Buffers: shared hit=6449
+              Worker 0:  Sort Method: quicksort  Memory: 25kB
+              Worker 1:  Sort Method: top-N heapsort  Memory: 31kB
+              ->  Parallel Seq Scan on tasks  (cost=0.00..8444.36 rows=208336 width=8) (actual rows=166669 loops=3)
+                    Buffers: shared hit=6361
+Planning:
+  Buffers: shared hit=14
+Planning Time: 0.083 ms
+Execution Time: 132.871 ms
+ROLLBACK
