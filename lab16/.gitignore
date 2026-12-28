@@ -1,0 +1,8 @@
+src/storage/*/*
+!src/storage/*/.gitkeep
+.env
+*.log
+*.tmp
+*.lock
+*.stop
+.vscode/

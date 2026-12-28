@@ -1,0 +1,57 @@
+BEGIN
+INSERT 0 50000
+INSERT 0 50000
+INSERT 0 50000
+ANALYZE
+ANALYZE
+ANALYZE
+Aggregate  (cost=10.13..10.14 rows=1 width=8) (actual rows=1 loops=1)
+  Buffers: shared hit=52
+  ->  Index Only Scan using idx_auth_tokens_expires_at on auth_tokens  (cost=0.29..10.01 rows=49 width=0) (actual rows=50 loops=1)
+        Index Cond: (expires_at < now())
+        Heap Fetches: 50
+        Buffers: shared hit=52
+Planning:
+  Buffers: shared hit=32
+Planning Time: 1.330 ms
+Execution Time: 0.104 ms
+Index Scan using idx_report_requests_user_id on report_requests  (cost=0.29..9.90 rows=45 width=4) (actual rows=50 loops=1)
+  Index Cond: (user_id = 1)
+  Buffers: shared hit=52
+Planning:
+  Buffers: shared hit=25
+Planning Time: 1.030 ms
+Execution Time: 0.052 ms
+Index Scan using idx_ai_jobs_user_id on ai_jobs  (cost=0.29..9.60 rows=45 width=4) (actual rows=50 loops=1)
+  Index Cond: (user_id = 1)
+  Buffers: shared hit=52
+Planning:
+  Buffers: shared hit=24
+Planning Time: 1.218 ms
+Execution Time: 0.060 ms
+Limit  (cost=235.67..235.80 rows=50 width=43) (actual rows=0 loops=1)
+  Buffers: shared hit=10
+  ->  Sort  (cost=235.67..235.80 rows=50 width=43) (actual rows=0 loops=1)
+        Sort Key: id
+        Sort Method: quicksort  Memory: 25kB
+        Buffers: shared hit=10
+        ->  Bitmap Heap Scan on tasks  (cost=46.94..234.26 rows=50 width=43) (actual rows=0 loops=1)
+              Recheck Cond: ((title)::text ~~* '%отчёт%'::text)
+              Buffers: shared hit=10
+              ->  Bitmap Index Scan on idx_tasks_title_trgm  (cost=0.00..46.92 rows=50 width=0) (actual rows=0 loops=1)
+                    Index Cond: ((title)::text ~~* '%отчёт%'::text)
+                    Buffers: shared hit=10
+Planning:
+  Buffers: shared hit=87 read=6
+Planning Time: 2.945 ms
+Execution Time: 0.353 ms
+Limit  (cost=0.42..3.45 rows=100 width=8) (actual rows=100 loops=1)
+  Buffers: shared hit=1 read=3
+  ->  Index Only Scan using idx_tasks_due_date on tasks  (cost=0.42..15140.53 rows=500007 width=8) (actual rows=100 loops=1)
+        Heap Fetches: 0
+        Buffers: shared hit=1 read=3
+Planning:
+  Buffers: shared hit=8
+Planning Time: 0.052 ms
+Execution Time: 0.128 ms
+ROLLBACK

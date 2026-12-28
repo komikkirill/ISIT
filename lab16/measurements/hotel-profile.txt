@@ -1,0 +1,24 @@
+rooms: 3
+guests: 5
+bookings: 5
+booking_events: 1
+events: 3
+users: 2
+Redis PONG
+before GET /bookings?status=new&sort=check_in&limit=50  n=15  avg=93.00 ms  p95=162.56 ms  bytes=16243
+Limit  (cost=1988.59..1988.72 rows=50 width=8) (actual rows=50 loops=1)
+  ->  Sort  (cost=1988.59..1988.79 rows=80 width=8) (actual rows=50 loops=1)
+        Sort Key: check_in, id DESC
+        Sort Method: top-N heapsort  Memory: 26kB
+        ->  Seq Scan on bookings b  (cost=0.00..1986.06 rows=80 width=8) (actual rows=101 loops=1)
+              Filter: ((status)::text = 'new'::text)
+              Rows Removed by Filter: 99904
+Planning Time: 1.658 ms
+Execution Time: 7.886 ms
+after GET /bookings?status=new&sort=check_in&limit=50  n=15  avg=58.02 ms  p95=153.44 ms  bytes=16243
+Limit  (cost=0.42..89.76 rows=50 width=8) (actual rows=50 loops=1)
+  ->  Index Only Scan using idx_lab16_booking_status_arrival on bookings b  (cost=0.42..138.01 rows=77 width=8) (actual rows=50 loops=1)
+        Index Cond: (status = 'new'::text)
+        Heap Fetches: 50
+Planning Time: 0.103 ms
+Execution Time: 0.059 ms
